@@ -34,6 +34,7 @@ import { TaskRepository } from "@/lib/repositories";
 import {
   useAgents,
   useApprovals,
+  useProjectSpaces,
   useTaskDependencies,
   useTasks,
   useUserProfile,
@@ -68,6 +69,7 @@ const taskFormSchema = z.object({
   verification_status: verificationStatusSchema,
   requires_approval: z.boolean(),
   approval_id: z.string().optional(),
+  project_id: z.string().optional(),
 });
 
 type TaskFormValues = z.infer<typeof taskFormSchema>;
@@ -81,6 +83,7 @@ export function TaskFormModal(props: {
   defaultImportance?: ImportanceLevel;
   defaultUrgency?: UrgencyLevel;
   defaultStatus?: TaskStatus;
+  defaultProjectId?: string | null;
 }) {
   const { open, onClose, task } = props;
   const profile = useUserProfile();
@@ -99,7 +102,7 @@ export function TaskFormModal(props: {
     >
       {open && (
         <TaskFormInner
-          key={`${task?.id ?? "new"}-${task?.revision ?? 0}-${effectiveModule}-${effectivePriority}-${props.defaultImportance ?? ""}-${props.defaultUrgency ?? ""}-${props.defaultStatus ?? ""}`}
+          key={`${task?.id ?? "new"}-${task?.revision ?? 0}-${effectiveModule}-${effectivePriority}-${props.defaultImportance ?? ""}-${props.defaultUrgency ?? ""}-${props.defaultStatus ?? ""}-${props.defaultProjectId ?? ""}`}
           {...props}
           defaultModule={effectiveModule}
           defaultPriority={effectivePriority}
@@ -117,6 +120,7 @@ function TaskFormInner({
   defaultImportance = "HIGH",
   defaultUrgency = "LOW",
   defaultStatus = "NEW",
+  defaultProjectId = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -126,9 +130,11 @@ function TaskFormInner({
   defaultImportance?: ImportanceLevel;
   defaultUrgency?: UrgencyLevel;
   defaultStatus?: TaskStatus;
+  defaultProjectId?: string | null;
 }) {
   const agents = useAgents();
   const approvals = useApprovals();
+  const projects = useProjectSpaces();
   const allTasks = useTasks();
   const allDependencies = useTaskDependencies();
 
@@ -165,6 +171,7 @@ function TaskFormInner({
           verification_status: task.verification_status,
           requires_approval: task.requires_approval,
           approval_id: task.approval_id ?? "",
+          project_id: task.project_id ?? "",
         }
       : {
           display_id: "",
@@ -186,6 +193,7 @@ function TaskFormInner({
           verification_status: "USER_REPORTED",
           requires_approval: false,
           approval_id: "",
+          project_id: defaultProjectId ?? "",
         },
   });
 
@@ -236,6 +244,7 @@ function TaskFormInner({
           verification_status: values.verification_status,
           requires_approval: values.requires_approval,
           approval_id: values.approval_id || null,
+          project_id: values.project_id || null,
         });
         toast.success(`Đã cập nhật công việc ${task.display_id}.`);
       } else {
@@ -259,6 +268,7 @@ function TaskFormInner({
           verification_status: values.verification_status,
           requires_approval: values.requires_approval,
           approval_id: values.approval_id || null,
+          project_id: values.project_id || null,
           is_demo: false,
         });
         toast.success(`Đã tạo công việc ${created.display_id}.`);
@@ -424,6 +434,22 @@ function TaskFormInner({
             </Select>
           </div>
         </div>
+
+        {projects.length > 0 && (
+          <div>
+            <Label htmlFor="task-project">Không gian Dự án (Project Space)</Label>
+            <Select id="task-project" {...register("project_id")}>
+              <option value="">Không gắn dự án cụ thể</option>
+              {projects
+                .filter((p) => p.status !== "ARCHIVED" || p.id === task?.project_id)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    [{p.code}] {p.name}
+                  </option>
+                ))}
+            </Select>
+          </div>
+        )}
 
         <div>
           <Label htmlFor="task-desc">Mô tả chi tiết</Label>

@@ -23,7 +23,7 @@ import {
   getDateKeyInTimezone,
   getWeekRange,
 } from "@/lib/dates";
-import { formatVnd, parseVndInput } from "@/lib/currency";
+import { formatVnd, parseMoneyInput } from "@/lib/currency";
 import {
   AlertBanner,
   Badge,
@@ -118,22 +118,22 @@ export default function WeeklyReviewPage() {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
 
-    const parseOptVnd = (name: string, label: string): number | null | "ERR" => {
+    const parseOptMoney = (name: string, label: string): number | null | "ERR" => {
       const raw = String(fd.get(name) ?? "").trim();
       if (!raw) return null;
-      const val = parseVndInput(raw);
+      const val = parseMoneyInput(raw, currency);
       if (val === null) {
-        toast.error(`${label} phải là số nguyên VND hợp lệ.`);
+        toast.error(`${label} không hợp lệ (${currency}).`);
         return "ERR";
       }
       return val;
     };
 
-    const repInc = parseOptVnd("reported_income", "Thu nhập tự báo cáo");
+    const repInc = parseOptMoney("reported_income", "Thu nhập tự báo cáo");
     if (repInc === "ERR") return;
-    const repExp = parseOptVnd("reported_expenses", "Chi tiêu tự báo cáo");
+    const repExp = parseOptMoney("reported_expenses", "Chi tiêu tự báo cáo");
     if (repExp === "ERR") return;
-    const repAvail = parseOptVnd("reported_available_funds", "Quỹ khả dụng tự báo cáo");
+    const repAvail = parseOptMoney("reported_available_funds", "Quỹ khả dụng tự báo cáo");
     if (repAvail === "ERR") return;
 
     const sleepRaw = String(fd.get("average_sleep_hours") ?? "").trim();
@@ -317,15 +317,15 @@ export default function WeeklyReviewPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
-                <Label htmlFor="wr-career">Tiến độ Sự nghiệp (IT Sales)</Label>
+                <Label htmlFor="wr-career">Tiến độ Sự nghiệp / Chuyên môn</Label>
                 <Textarea id="wr-career" name="career_summary" defaultValue={editingReview?.career_summary ?? ""} placeholder="Mô tả trừu tượng, không lưu mật công ty..." />
               </div>
               <div>
-                <Label htmlFor="wr-project">Tiến độ Goldcar12</Label>
+                <Label htmlFor="wr-project">Tiến độ Dự án</Label>
                 <Textarea id="wr-project" name="project_summary" defaultValue={editingReview?.project_summary ?? ""} />
               </div>
               <div>
-                <Label htmlFor="wr-learning">Tiến độ Học tập (Cybersecurity)</Label>
+                <Label htmlFor="wr-learning">Tiến độ Học tập</Label>
                 <Textarea id="wr-learning" name="learning_summary" defaultValue={editingReview?.learning_summary ?? ""} />
               </div>
             </div>

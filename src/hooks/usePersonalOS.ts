@@ -21,7 +21,9 @@ export function useWorkspaceBootstrap() {
   }, []);
 
   const profile = useLiveQuery(
-    () => db.user_profiles.get(DEFAULT_OWNER_ID),
+    async () =>
+      (await db.user_profiles.get(DEFAULT_OWNER_ID)) ??
+      (await db.user_profiles.toCollection().first()),
     [],
   );
 
@@ -29,7 +31,21 @@ export function useWorkspaceBootstrap() {
 }
 
 export function useUserProfile() {
-  return useLiveQuery(() => db.user_profiles.get(DEFAULT_OWNER_ID), []);
+  return useLiveQuery(
+    async () =>
+      (await db.user_profiles.get(DEFAULT_OWNER_ID)) ??
+      (await db.user_profiles.toCollection().first()),
+    [],
+  );
+}
+
+export function useProjectSpaces() {
+  return (
+    useLiveQuery(
+      () => db.project_spaces.orderBy("updated_at").reverse().toArray(),
+      [],
+    ) ?? []
+  );
 }
 
 export function useTasks() {
@@ -129,7 +145,8 @@ export function useModuleEntries(
 
 export function useHasDemoRecords() {
   const count = useLiveQuery(async () => {
-    const [t, a, tx, i, n, m] = await Promise.all([
+    const [p, t, a, tx, i, n, m] = await Promise.all([
+      db.project_spaces.filter((x) => x.is_demo).count(),
       db.tasks.filter((x) => x.is_demo).count(),
       db.accounts.filter((x) => x.is_demo).count(),
       db.transactions.filter((x) => x.is_demo).count(),
@@ -137,7 +154,7 @@ export function useHasDemoRecords() {
       db.knowledge_notes.filter((x) => x.is_demo).count(),
       db.module_entries.filter((x) => x.is_demo).count(),
     ]);
-    return t + a + tx + i + n + m;
+    return p + t + a + tx + i + n + m;
   }, []);
   return (count ?? 0) > 0;
 }

@@ -43,9 +43,16 @@ const INTEGRATIONS = [
   },
   {
     name: "GitHub",
-    phase: "Giai đoạn 5 (Chưa kết nối)",
+    phase: "Giai đoạn 2/5 (Chưa kết nối)",
     description:
-      "Theo dõi issue và tiến độ dự án Goldcar12 / Personal OS (không tự ý merge code hay triển khai).",
+      "Theo dõi issue và tiến độ dự án phát triển phần mềm (không tự ý merge code hay triển khai).",
+    status: "NOT_CONNECTED",
+  },
+  {
+    name: "LemonSqueezy / Polar / Stripe",
+    phase: "Giai đoạn 2 (Cloud SaaS Billing — Chưa kết nối)",
+    description:
+      "Quản lý gói đăng ký Pro & Cloud Sync cho thị trường quốc tế (USD / Global MoR) sau khi hoàn tất xác thực tài khoản.",
     status: "NOT_CONNECTED",
   },
   {
@@ -64,7 +71,7 @@ const DATA_HUB_FOLDERS = [
   "03 — Learning",
   "04 — Health",
   "05 — Life",
-  "06 — Goldcar12",
+  "06 — Projects & Initiatives",
   "07 — Reports",
   "08 — Knowledge Base",
   "09 — System Administration",

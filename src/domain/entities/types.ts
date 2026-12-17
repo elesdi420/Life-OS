@@ -89,6 +89,21 @@ export type AgentIntegrationStatus =
 export type AuditResult = "SUCCESS" | "BLOCKED" | "ERROR";
 
 export type ThemePreference = "light" | "dark" | "system";
+export type PersonaKey = "SOLO_FOUNDER" | "TECH_PRO" | "LIFE_RESET";
+export type ProjectSpaceStatus = "ACTIVE" | "PAUSED" | "ARCHIVED";
+
+export interface ProjectSpace {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  color: string;
+  status: ProjectSpaceStatus;
+  target_date: string | null;
+  created_at: string;
+  updated_at: string;
+  is_demo: boolean;
+}
 
 export interface WorkingSchedule {
   days: number[]; // 1 = Monday ... 7 = Sunday
@@ -107,6 +122,7 @@ export interface UserPreferences {
   onboarding_completed: boolean;
   workspace_mode: "UNINITIALIZED" | "EMPTY" | "DEMO";
   local_storage_notice_acknowledged: boolean;
+  persona?: PersonaKey;
 }
 
 export interface UserProfile {
@@ -134,6 +150,7 @@ export interface Task {
   importance: ImportanceLevel;
   urgency: UrgencyLevel;
   owner_id: string;
+  project_id?: string | null;
   assigned_agent_id: string | null;
   due_at: string | null;
   estimated_minutes: number | null;
@@ -255,6 +272,7 @@ export interface Debt {
 export interface Goal {
   id: string;
   module: TaskModule;
+  project_id?: string | null;
   title: string;
   target_value: number;
   current_value: number;
@@ -366,6 +384,7 @@ export type ModuleEntryStatus = "ACTIVE" | "COMPLETED" | "PAUSED" | "CANCELLED";
 export interface ModuleEntry {
   id: string;
   module: "CAREER" | "LEARNING" | "HEALTH" | "LIFE" | "GOLDCAR12" | "PROJECTS";
+  project_id?: string | null;
   entry_type: string;
   title: string;
   detail: string | null;
@@ -405,6 +424,7 @@ export interface SyncExportPayload {
     sources?: Source[];
     knowledge_notes?: KnowledgeNote[];
     module_entries?: ModuleEntry[];
+    project_spaces?: ProjectSpace[];
     audit_logs?: AuditLog[];
   };
   summary: {

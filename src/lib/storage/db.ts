@@ -12,6 +12,7 @@ import type {
   InboxItem,
   KnowledgeNote,
   ModuleEntry,
+  ProjectSpace,
   Source,
   Task,
   TaskDependency,
@@ -61,6 +62,7 @@ export class PersonalOSDatabase extends Dexie {
   sources!: EntityTable<Source, "id">;
   knowledge_notes!: EntityTable<KnowledgeNote, "id">;
   module_entries!: EntityTable<ModuleEntry, "id">;
+  project_spaces!: EntityTable<ProjectSpace, "id">;
 
   constructor(name = "PersonalOSv4DB") {
     super(name);
@@ -69,6 +71,12 @@ export class PersonalOSDatabase extends Dexie {
       ...BASE_STORES,
       knowledge_notes: "id, module, pinned, linked_task_id, updated_at, is_demo",
       module_entries: "id, module, entry_type, entry_date, status, is_demo",
+    });
+    this.version(3).stores({
+      ...BASE_STORES,
+      knowledge_notes: "id, module, pinned, linked_task_id, updated_at, is_demo",
+      module_entries: "id, module, entry_type, entry_date, status, is_demo",
+      project_spaces: "id, code, status, updated_at, is_demo",
     });
   }
 }

@@ -149,7 +149,8 @@ export const taskCreateSchema = z.object({
   priority: taskPrioritySchema.default("P2"),
   importance: importanceSchema.default("HIGH"),
   urgency: urgencySchema.default("LOW"),
-  owner_id: z.string().trim().min(1).default("owner-ha"),
+  owner_id: z.string().trim().min(1).default("owner-local"),
+  project_id: z.string().trim().nullable().optional(),
   assigned_agent_id: z.string().trim().nullable().optional(),
   due_at: z.string().trim().nullable().optional(),
   estimated_minutes: z
@@ -329,6 +330,7 @@ export const debtRecordSchema = debtCreateSchema.extend({
 
 export const goalCreateSchema = z.object({
   module: taskModuleSchema.default("FINANCE"),
+  project_id: z.string().trim().nullable().optional(),
   title: z.string().trim().min(2, "Nhập tên mục tiêu.").max(180),
   target_value: positiveVndIntegerSchema,
   current_value: nonNegativeVndIntegerSchema.default(0),
@@ -351,7 +353,7 @@ export const approvalCreateSchema = z.object({
   category: approvalCategorySchema.default("OTHER_HIGH_IMPACT"),
   target_entity: z.string().trim().min(1).max(120),
   target_id: z.string().trim().nullable().optional(),
-  requester: z.string().trim().min(1).max(120).default("Hà"),
+  requester: z.string().trim().min(1).max(120).default("Owner"),
   risk_level: approvalRiskLevelSchema.default("MEDIUM"),
   scope: z.string().trim().min(2, "Chỉ định rõ phạm vi phê duyệt.").max(300),
   is_demo: z.boolean().default(false),
@@ -482,6 +484,7 @@ export const userProfileRecordSchema = z.object({
     onboarding_completed: z.boolean(),
     workspace_mode: z.enum(["UNINITIALIZED", "EMPTY", "DEMO"]),
     local_storage_notice_acknowledged: z.boolean(),
+    persona: z.enum(["SOLO_FOUNDER", "TECH_PRO", "LIFE_RESET"]).optional(),
   }),
   created_at: z.string().min(1),
   updated_at: z.string().min(1),
@@ -522,8 +525,33 @@ export const moduleEntryStatusSchema = z.enum([
   "CANCELLED",
 ]);
 
+export const projectSpaceCreateSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, "Mã dự án tối thiểu 2 ký tự.")
+    .max(12)
+    .regex(/^[A-Za-z0-9_-]+$/, "Mã dự án chỉ gồm chữ cái, số, '-' hoặc '_'."),
+  name: z.string().trim().min(2, "Tên dự án tối thiểu 2 ký tự.").max(120),
+  description: z.string().trim().max(1000).nullable().optional(),
+  color: z.string().trim().min(4).max(32).default("#007AFF"),
+  status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED"]).default("ACTIVE"),
+  target_date: isoDateSchema.nullable().optional(),
+  is_demo: z.boolean().default(false),
+});
+
+export const projectSpaceRecordSchema = projectSpaceCreateSchema.extend({
+  id: z.string().min(1),
+  description: z.string().nullable(),
+  target_date: isoDateSchema.nullable(),
+  created_at: z.string().min(1),
+  updated_at: z.string().min(1),
+  is_demo: z.boolean(),
+});
+
 export const moduleEntryCreateSchema = z.object({
   module: domainModuleSchema,
+  project_id: z.string().trim().nullable().optional(),
   entry_type: z.string().trim().min(1).max(64),
   title: z.string().trim().min(2, "Tiêu đề tối thiểu 2 ký tự.").max(200),
   detail: z.string().trim().max(2000).nullable().optional(),
@@ -568,6 +596,7 @@ export const syncExportPayloadSchema = z.object({
     sources: z.array(sourceRecordSchema).optional(),
     knowledge_notes: z.array(knowledgeNoteRecordSchema).optional(),
     module_entries: z.array(moduleEntryRecordSchema).optional(),
+    project_spaces: z.array(projectSpaceRecordSchema).optional(),
   }),
   summary: z
     .object({

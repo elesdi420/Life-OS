@@ -9,6 +9,13 @@ import type {
   UrgencyLevel,
 } from "@/domain/entities/types";
 import { DEFAULT_TIMEZONE, normalizeToDateKey } from "@/lib/dates";
+import {
+  type AppLocale,
+  MODULE_LABELS_EN,
+  PRIORITY_LABELS_EN,
+  QUADRANT_LABELS_EN,
+  STATUS_LABELS_EN,
+} from "@/lib/i18n";
 
 export const MODULE_META: Record<
   TaskModule,
@@ -20,7 +27,7 @@ export const MODULE_META: Record<
   LEARNING: { label: "Học tập", prefix: "LRN", colorClass: "bg-[#AF52DE]/14 text-[#8935B8] dark:bg-[#BF5AF2]/22 dark:text-[#E2A8FF]" },
   HEALTH: { label: "Sức khỏe", prefix: "HLT", colorClass: "bg-[#30B0C7]/15 text-[#147A8E] dark:bg-[#40C8E0]/20 dark:text-[#7EE2F4]" },
   LIFE: { label: "Cuộc sống", prefix: "LIF", colorClass: "bg-[#FF9500]/15 text-[#B86300] dark:bg-[#FF9F0A]/20 dark:text-[#FFD166]" },
-  GOLDCAR12: { label: "Goldcar12", prefix: "GC12", colorClass: "bg-[#FF6B22]/15 text-[#C2450A] dark:bg-[#FF7A33]/22 dark:text-[#FFB085]" },
+  GOLDCAR12: { label: "Dự án trọng điểm", prefix: "FLG", colorClass: "bg-[#FF6B22]/15 text-[#C2450A] dark:bg-[#FF7A33]/22 dark:text-[#FFB085]" },
   PROJECTS: { label: "Dự án khác", prefix: "PRJ", colorClass: "bg-[#32ADE6]/15 text-[#0E74A6] dark:bg-[#64D2FF]/20 dark:text-[#9BE3FF]" },
   AI_OPS: { label: "Vận hành AI", prefix: "AI", colorClass: "bg-[#FF2D55]/13 text-[#C81B3E] dark:bg-[#FF375F]/20 dark:text-[#FF8AA2]" },
   SYSTEM: { label: "Hệ thống", prefix: "SYS", colorClass: "bg-slate-900/[0.08] text-slate-700 dark:bg-white/[0.12] dark:text-slate-200" },
@@ -107,6 +114,24 @@ export const QUADRANT_META: Record<
     badgeClass: "bg-slate-900/[0.08] text-slate-700 dark:bg-white/[0.12] dark:text-slate-200",
   },
 };
+
+export function getModuleLabel(mod: TaskModule, locale: AppLocale = "vi"): string {
+  return locale === "en" ? MODULE_LABELS_EN[mod] : MODULE_META[mod].label;
+}
+
+export function getStatusLabel(status: TaskStatus, locale: AppLocale = "vi"): string {
+  return locale === "en" ? STATUS_LABELS_EN[status] : STATUS_META[status].label;
+}
+
+export function getPriorityLabel(priority: TaskPriority, locale: AppLocale = "vi"): string {
+  return locale === "en" ? PRIORITY_LABELS_EN[priority] : PRIORITY_META[priority].label;
+}
+
+export function getQuadrantText(quadrant: EisenhowerQuadrant, locale: AppLocale = "vi") {
+  if (locale === "en") return QUADRANT_LABELS_EN[quadrant];
+  const m = QUADRANT_META[quadrant];
+  return { actionLabel: m.actionLabel, title: m.title, subtitle: m.subtitle };
+}
 
 /**
  * BR-013: Quadrant is always strictly derived from importance and urgency.

@@ -80,7 +80,7 @@ export default function ApprovalsPage() {
   const [category, setCategory] = useState<ApprovalCategory>("OTHER_HIGH_IMPACT");
   const [targetEntity, setTargetEntity] = useState("TASK");
   const [targetId, setTargetId] = useState("");
-  const [requester, setRequester] = useState("Hà");
+  const [requester, setRequester] = useState("Owner");
   const [riskLevel, setRiskLevel] = useState<ApprovalRiskLevel>("MEDIUM");
   const [scope, setScope] = useState("");
 
@@ -131,7 +131,7 @@ export default function ApprovalsPage() {
         decidingApproval.id,
         decisionStatus,
         decisionReason,
-        profile?.display_name ?? "Hà",
+        profile?.display_name ?? "Owner",
       );
       toast.success(
         `Đã ghi nhận quyết định ${decisionStatus} cho ${decidingApproval.request_code}.`,

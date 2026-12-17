@@ -3,7 +3,13 @@ import {
   calculateAccountBalance,
   calculateFinanceSummary,
 } from "@/domain/rules/financeRules";
-import { formatVnd, parseVndInput } from "@/lib/currency";
+import {
+  formatMoney,
+  formatMoneyForInput,
+  formatVnd,
+  parseMoneyInput,
+  parseVndInput,
+} from "@/lib/currency";
 import type {
   Account,
   Budget,
@@ -199,5 +205,17 @@ describe("Finance Domain Rules (BR-007, BR-008, BR-009, BR-016, AC-010..AC-015)"
     expect(emptySummary.hasAccounts).toBe(false);
     expect(emptySummary.totalRecordedBalance).toBeNull();
     expect(emptySummary.totalAvailableFunds).toBeNull();
+  });
+
+  it("Global SaaS Multi-Currency: stores USD/EUR as integer cents without float drift", () => {
+    expect(parseMoneyInput("19.99", "USD")).toBe(1999);
+    expect(parseMoneyInput("$1,250.50", "USD")).toBe(125050);
+    expect(parseMoneyInput("49", "USD")).toBe(4900);
+    expect(parseMoneyInput("19.999", "USD")).toBeNull();
+
+    expect(formatMoney(1999, { currency: "USD", locale: "en-US" })).toBe("$19.99");
+    expect(formatMoney(-125050, { currency: "USD", locale: "en-US" })).toBe("-$1,250.50");
+    expect(formatMoneyForInput(1999, "USD")).toBe("19.99");
+    expect(formatMoneyForInput(1500000, "VND")).toBe("1500000");
   });
 });

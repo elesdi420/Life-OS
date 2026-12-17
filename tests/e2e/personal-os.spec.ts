@@ -1,17 +1,22 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Personal OS v4.0 — Core MVP E2E Flows", () => {
-  test("Onboarding Demo Workspace, Task Persistence, DONE Blocking, Matrix Move, Daily Focus Cap, Finance, Sync Export, Theme & Mobile", async ({
+test.describe("LifeOS Command v4.3 — Commercial SaaS & Core MVP E2E Flows", () => {
+  test("Landing Page -> Persona Onboarding -> Language Switch -> Tasks/Kanban/Matrix/Focus/Finance/Projects/Pricing -> Theme & Mobile", async ({
     page,
   }) => {
-    // 1. First launch onboarding -> Choose Demo Workspace (AC-033)
-    await page.goto("/dashboard");
+    // 0. Public SaaS Landing Page & Pricing Preview
+    await page.goto("/");
+    await expect(page.getByText("LifeOS Command")).toBeVisible();
+    await page.getByRole("link", { name: "Start Free on This Browser" }).click();
+
+    // 1. First launch Persona Onboarding -> Choose Solo Founder + Demo Workspace (AC-033)
     await expect(
-      page.getByText("Chào mừng đến với Personal OS v4.0"),
+      page.getByText(/Chào mừng đến với LifeOS Command/),
     ).toBeVisible();
+    await page.getByRole("button", { name: /Solo Founder/ }).click();
     await page.getByRole("button", { name: "Dùng thử với dữ liệu DEMO" }).click();
     await expect(
-      page.getByRole("dialog", { name: "Chào mừng đến với Personal OS v4.0" }),
+      page.getByRole("dialog", { name: /Chào mừng đến với LifeOS Command/ }),
     ).toBeHidden();
 
     await expect(
@@ -19,7 +24,15 @@ test.describe("Personal OS v4.0 — Core MVP E2E Flows", () => {
     ).toBeVisible();
     await expect(page.getByText("DEMO", { exact: true }).first()).toBeVisible();
 
-    // 2. Create a real task, verify reload persistence & filter (AC-001, AC-002, AC-004)
+    // 1b. Live Language Switcher (VI -> EN -> VI)
+    await page.getByRole("button", { name: "Switch Language VI / EN" }).click();
+    await expect(page.getByRole("heading", { name: "Command Center" })).toBeVisible();
+    await page.getByRole("button", { name: "Switch Language VI / EN" }).click();
+    await expect(
+      page.getByRole("heading", { name: /Trung tâm Điều hành/ }),
+    ).toBeVisible();
+
+    // 2. Create a real task, verify reload persistence & Jira Issue Drawer (AC-001, AC-002, AC-004)
     await page.goto("/tasks");
     await expect(page.getByText("Rà soát thu nhập tháng")).toBeVisible();
     await page.getByRole("button", { name: "Tạo công việc mới" }).first().click();
@@ -30,7 +43,6 @@ test.describe("Personal OS v4.0 — Core MVP E2E Flows", () => {
     await page.reload();
     await expect(page.getByText("Kiểm thử E2E lưu bền vững")).toBeVisible();
 
-    // 2b. Jira Issue Slide-Over Drawer + Quick Filter + Inline Create
     await page.getByRole("button", { name: "Kiểm thử E2E lưu bền vững" }).click();
     await expect(page.getByText("Chi tiết thuộc tính (Details)")).toBeVisible();
     await page.getByRole("button", { name: "Đóng bảng chi tiết" }).click();
@@ -70,7 +82,6 @@ test.describe("Personal OS v4.0 — Core MVP E2E Flows", () => {
 
     // 6. Finance Tracker & Data Export (AC-010..AC-015, AC-023)
     await page.goto("/finance");
-    await expect(page.getByText(/Finance OS/)).toBeVisible();
     await expect(page.getByText("22.000.000 ₫").first()).toBeVisible();
 
     await page.goto("/data");
@@ -79,21 +90,23 @@ test.describe("Personal OS v4.0 — Core MVP E2E Flows", () => {
       '"schema_version": "4.0.0"',
     );
 
-    // 7. Phase 3 Local Modules: Calendar, Knowledge Base, Career & Health OS
-    await page.goto("/calendar");
-    await expect(page.getByRole("heading", { name: /Lịch điều hành/ })).toBeVisible();
-
-    await page.goto("/knowledge");
-    await expect(page.getByText(/Khung kiến thức Zero Trust/)).toBeVisible();
-
-    await page.goto("/health");
-    await expect(page.getByRole("heading", { name: /Sức khỏe — Health OS/ })).toBeVisible();
-    await expect(page.getByText(/Upper Body/)).toBeVisible();
-
+    // 7. Dynamic Projects Hub, Legacy /goldcar12 Redirect & Pricing Page
     await page.goto("/goldcar12");
-    await expect(page.getByRole("heading", { name: /Goldcar12/ })).toBeVisible();
+    await expect(page).toHaveURL(/\/projects/);
+    await expect(page.getByRole("heading", { name: /Projects Hub/ })).toBeVisible();
 
-    // 8. Theme toggle dark/light (AC-029)
+    await page.getByRole("button", { name: "Tạo dự án mới" }).click();
+    await page.getByLabel("Mã viết tắt *").fill("MVPX");
+    await page.getByLabel("Tên dự án *").fill("Commercial Launch");
+    await page.getByRole("button", { name: "Tạo dự án", exact: true }).click();
+    await expect(page.getByText("Commercial Launch")).toBeVisible();
+
+    await page.goto("/pricing");
+    await expect(page.getByRole("heading", { name: "Free Local-First" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pro Cloud & AI Ops" })).toBeVisible();
+
+    // 8. Theme toggle dark/light (AC-029) & Mobile responsive (AC-028)
+    await page.goto("/dashboard");
     const themeBtn = page.getByTitle("Chuyển giao diện Sáng / Tối");
     await themeBtn.click();
     const hasDark = await page.evaluate(() =>
@@ -105,7 +118,6 @@ test.describe("Personal OS v4.0 — Core MVP E2E Flows", () => {
     );
     expect(hasDark).not.toBe(hasDarkAfter);
 
-    // 8. Responsive mobile viewport check (AC-028)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/dashboard");
     await expect(

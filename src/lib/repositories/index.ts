@@ -15,6 +15,7 @@ import type {
   InboxItem,
   KnowledgeNote,
   ModuleEntry,
+  ProjectSpace,
   SyncDirection,
   SyncExportPayload,
   Task,
@@ -37,6 +38,7 @@ import {
   knowledgeNoteCreateSchema,
   moduleEntryCreateSchema,
   nonNegativeVndIntegerSchema,
+  projectSpaceCreateSchema,
   PROTOCOL_VERSION,
   SCHEMA_VERSION,
   taskCreateSchema,
@@ -66,9 +68,12 @@ import {
   createDefaultCategories,
   createDefaultProfile,
   DEFAULT_OWNER_ID,
+  type WorkspaceSeedOptions,
 } from "@/lib/repositories/seed";
 
 export type ConflictResolution = "KEEP_LOCAL" | "OVERWRITE_WITH_IMPORT";
+
+let defaultOwnerActor = "Owner";
 
 async function appendAudit(
   database: PersonalOSDatabase,
@@ -85,7 +90,7 @@ async function appendAudit(
 ): Promise<AuditLog> {
   const log: AuditLog = {
     id: createUuid(),
-    actor: entry.actor ?? "Hà",
+    actor: entry.actor ?? defaultOwnerActor,
     action: entry.action,
     entity_type: entry.entity_type,
     entity_id: entry.entity_id,
@@ -104,69 +109,131 @@ async function appendAudit(
 }
 
 export const WorkspaceRepository = {
-  async ensureInitialized(database: PersonalOSDatabase = db): Promise<UserProfile> {
-    const existingProfile = await database.user_profiles.get(DEFAULT_OWNER_ID);
+  async ensureInitialized(
+    database: PersonalOSDatabase = db,
+    options?: WorkspaceSeedOptions,
+  ): Promise<UserProfile> {
+    const existingProfile =
+      (await database.user_profiles.get(DEFAULT_OWNER_ID)) ??
+      (await database.user_profiles.toCollection().first());
     const nowIso = new Date().toISOString();
 
     let profile = existingProfile;
     if (!profile) {
-      profile = createDefaultProfile(nowIso);
+      profile = createDefaultProfile(nowIso, options);
       await database.user_profiles.put(profile);
     }
+    defaultOwnerActor = profile.display_name || "Owner";
 
     const agentCount = await database.agents.count();
     if (agentCount === 0) {
-      await database.agents.bulkPut(createDefaultAgents(nowIso));
+      await database.agents.bulkPut(createDefaultAgents(nowIso, profile.locale));
     }
 
     const categoryCount = await database.categories.count();
     if (categoryCount === 0) {
-      await database.categories.bulkPut(createDefaultCategories());
+      await database.categories.bulkPut(createDefaultCategories(profile.locale));
     }
 
     return profile;
   },
 
-  async initializeEmptyWorkspace(database: PersonalOSDatabase = db): Promise<UserProfile> {
-    const profile = await this.ensureInitialized(database);
+  async initializeEmptyWorkspace(
+    database: PersonalOSDatabase = db,
+    options?: WorkspaceSeedOptions,
+  ): Promise<UserProfile> {
+    const profile = await this.ensureInitialized(database, options);
+    const isEn = (options?.locale ?? profile.locale).toLowerCase().startsWith("en");
+    const nextLocale = options?.locale ?? profile.locale;
+    const nextCurrency = options?.currency ?? profile.currency;
+    const nextDisplayName = options?.displayName?.trim()
+      ? sanitizePlainText(options.displayName.trim())
+      : profile.display_name;
     const updated: UserProfile = {
       ...profile,
+      display_name: nextDisplayName,
+      locale: nextLocale,
+      currency: nextCurrency,
+      timezone: options?.timezone ?? profile.timezone,
       preferences: {
         ...profile.preferences,
+        date_format: isEn ? "YYYY-MM-DD" : profile.preferences.date_format,
+        persona: options?.persona ?? profile.preferences.persona,
         onboarding_completed: true,
         workspace_mode: "EMPTY",
         local_storage_notice_acknowledged: true,
       },
       updated_at: new Date().toISOString(),
     };
-    await database.transaction("rw", database.user_profiles, database.audit_logs, async () => {
-      await database.user_profiles.put(updated);
-      await appendAudit(database, {
-        action: "WORKSPACE_INITIALIZE_EMPTY",
-        entity_type: "WORKSPACE",
-        entity_id: updated.id,
-        new_value: { workspace_mode: "EMPTY" },
-        detail: "Khởi tạo không gian làm việc trống.",
-      });
-    });
+    defaultOwnerActor = updated.display_name || "Owner";
+
+    await database.transaction(
+      "rw",
+      database.user_profiles,
+      database.agents,
+      database.categories,
+      database.audit_logs,
+      async () => {
+        await database.user_profiles.put(updated);
+        if (options?.locale) {
+          await database.agents.bulkPut(
+            createDefaultAgents(updated.updated_at, nextLocale),
+          );
+          await database.categories.bulkPut(createDefaultCategories(nextLocale));
+        }
+        await appendAudit(database, {
+          actor: defaultOwnerActor,
+          action: "WORKSPACE_INITIALIZE_EMPTY",
+          entity_type: "WORKSPACE",
+          entity_id: updated.id,
+          new_value: { workspace_mode: "EMPTY", locale: nextLocale, currency: nextCurrency },
+          detail: "Khởi tạo không gian làm việc trống.",
+        });
+      },
+    );
     return updated;
   },
 
-  async initializeDemoWorkspace(database: PersonalOSDatabase = db): Promise<UserProfile> {
-    const profile = await this.ensureInitialized(database);
-    const demo = buildDemoDataset(new Date(), profile.timezone);
+  async initializeDemoWorkspace(
+    database: PersonalOSDatabase = db,
+    options?: WorkspaceSeedOptions,
+  ): Promise<UserProfile> {
+    const profile = await this.ensureInitialized(database, options);
+    const nextLocale = options?.locale ?? profile.locale;
+    const isEn = nextLocale.toLowerCase().startsWith("en");
+    const nextCurrency = options?.currency ?? profile.currency;
+    const nextTimezone = options?.timezone ?? profile.timezone;
+    const nextDisplayName = options?.displayName?.trim()
+      ? sanitizePlainText(options.displayName.trim())
+      : profile.display_name;
+
+    const demo = buildDemoDataset(new Date(), nextTimezone, {
+      persona: options?.persona ?? profile.preferences.persona,
+      locale: nextLocale,
+      currency: nextCurrency,
+    });
     const updated: UserProfile = {
       ...profile,
+      display_name: nextDisplayName,
+      locale: nextLocale,
+      currency: nextCurrency,
+      timezone: nextTimezone,
       preferences: {
         ...profile.preferences,
+        date_format: isEn ? "YYYY-MM-DD" : profile.preferences.date_format,
+        persona: options?.persona ?? profile.preferences.persona,
         onboarding_completed: true,
         workspace_mode: "DEMO",
         local_storage_notice_acknowledged: true,
       },
       updated_at: new Date().toISOString(),
     };
+    defaultOwnerActor = updated.display_name || "Owner";
 
     await database.transaction("rw", database.tables, async () => {
+      await database.agents.bulkPut(createDefaultAgents(updated.updated_at, nextLocale));
+      await database.categories.bulkPut(createDefaultCategories(nextLocale));
+      await database.project_spaces.bulkPut(demo.project_spaces);
       await database.tasks.bulkPut(demo.tasks);
       await database.daily_focus.bulkPut(demo.daily_focus);
       await database.inbox_items.bulkPut(demo.inbox_items);
@@ -182,10 +249,16 @@ export const WorkspaceRepository = {
       await database.module_entries.bulkPut(demo.module_entries);
       await database.user_profiles.put(updated);
       await appendAudit(database, {
+        actor: defaultOwnerActor,
         action: "WORKSPACE_LOAD_DEMO",
         entity_type: "WORKSPACE",
         entity_id: updated.id,
-        new_value: { demo_tasks: demo.tasks.length, demo_accounts: demo.accounts.length },
+        new_value: {
+          demo_tasks: demo.tasks.length,
+          demo_accounts: demo.accounts.length,
+          persona: updated.preferences.persona ?? "TECH_PRO",
+          currency: nextCurrency,
+        },
         detail: "Nạp bộ dữ liệu mẫu DEMO (được gắn nhãn tách biệt hoàn toàn với dữ liệu thật).",
       });
     });
@@ -210,7 +283,9 @@ export const WorkspaceRepository = {
         }
       }
 
-      const profile = await database.user_profiles.get(DEFAULT_OWNER_ID);
+      const profile =
+        (await database.user_profiles.get(DEFAULT_OWNER_ID)) ??
+        (await database.user_profiles.toCollection().first());
       if (profile) {
         await database.user_profiles.put({
           ...profile,
@@ -294,6 +369,7 @@ export const TaskRepository = {
       importance: parsed.importance,
       urgency: parsed.urgency,
       owner_id: parsed.owner_id,
+      project_id: parsed.project_id ?? null,
       assigned_agent_id: parsed.assigned_agent_id ?? null,
       due_at: parsed.due_at ? parsed.due_at : null, // BR-005
       estimated_minutes: parsed.estimated_minutes ?? null,
@@ -414,6 +490,7 @@ export const TaskRepository = {
       importance: merged.importance,
       urgency: merged.urgency,
       owner_id: merged.owner_id,
+      project_id: merged.project_id ?? null,
       assigned_agent_id: merged.assigned_agent_id,
       due_at: merged.due_at,
       estimated_minutes: merged.estimated_minutes,
@@ -838,7 +915,9 @@ export const InboxRepository = {
           }
         }
 
-        const profile = await database.user_profiles.get(DEFAULT_OWNER_ID);
+        const profile =
+        (await database.user_profiles.get(DEFAULT_OWNER_ID)) ??
+        (await database.user_profiles.toCollection().first());
         const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
         const todayKey = getDateKeyInTimezone(new Date(), timezone);
         const existingTasks = await database.tasks.toArray();
@@ -1291,6 +1370,7 @@ export const FinanceRepository = {
     const goal: Goal = {
       id: createUuid(),
       module: parsed.module,
+      project_id: parsed.project_id ?? null,
       title: sanitizePlainText(parsed.title),
       target_value: parsed.target_value,
       current_value: parsed.current_value,
@@ -1560,7 +1640,7 @@ export const ApprovalRepository = {
     approvalId: string,
     decision: Exclude<ApprovalStatus, "PENDING">,
     reason: string,
-    decisionMaker = "Hà",
+    decisionMaker = defaultOwnerActor,
     database: PersonalOSDatabase = db,
   ): Promise<Approval> {
     const existing = await database.approvals.get(approvalId);
@@ -1756,6 +1836,7 @@ export const SettingsRepository = {
       },
       updated_at: new Date().toISOString(),
     };
+    defaultOwnerActor = updated.display_name || "Owner";
 
     await database.transaction(
       "rw",
@@ -1860,6 +1941,7 @@ export const ModuleEntryRepository = {
     const entry: ModuleEntry = {
       id: createUuid(),
       module: parsed.module,
+      project_id: parsed.project_id ?? null,
       entry_type: sanitizePlainText(parsed.entry_type),
       title: sanitizePlainText(parsed.title),
       detail: parsed.detail ? sanitizePlainText(parsed.detail) : null,
@@ -1893,10 +1975,12 @@ export const ModuleEntryRepository = {
     if (!existing) throw new Error("Không tìm thấy bản ghi.");
     const parsed = moduleEntryCreateSchema.parse({
       module: existing.module,
+      project_id: existing.project_id ?? null,
       ...(rawInput as Record<string, unknown>),
     });
     const updated: ModuleEntry = {
       ...existing,
+      project_id: parsed.project_id ?? null,
       entry_type: sanitizePlainText(parsed.entry_type),
       title: sanitizePlainText(parsed.title),
       detail: parsed.detail ? sanitizePlainText(parsed.detail) : null,
@@ -1961,10 +2045,92 @@ export const ModuleEntryRepository = {
   },
 };
 
+export const ProjectRepository = {
+  async create(
+    rawInput: unknown,
+    database: PersonalOSDatabase = db,
+  ): Promise<ProjectSpace> {
+    const parsed = projectSpaceCreateSchema.parse(rawInput);
+    const code = parsed.code.trim().toUpperCase();
+    const existingAll = await database.project_spaces.toArray();
+    if (existingAll.some((p) => p.code.toUpperCase() === code && p.status !== "ARCHIVED")) {
+      throw new Error(`Mã dự án "${code}" đã tồn tại trong không gian dự án đang hoạt động.`);
+    }
+    const nowIso = new Date().toISOString();
+    const project: ProjectSpace = {
+      id: createUuid(),
+      code,
+      name: sanitizePlainText(parsed.name),
+      description: parsed.description ? sanitizePlainText(parsed.description) : null,
+      color: parsed.color,
+      status: parsed.status,
+      target_date: parsed.target_date ?? null,
+      created_at: nowIso,
+      updated_at: nowIso,
+      is_demo: parsed.is_demo,
+    };
+    await database.transaction("rw", database.project_spaces, database.audit_logs, async () => {
+      await database.project_spaces.add(project);
+      await appendAudit(database, {
+        action: "PROJECT_CREATE",
+        entity_type: "PROJECT",
+        entity_id: project.id,
+        new_value: { code: project.code, name: project.name },
+        detail: `Tạo không gian dự án ${project.code} — ${project.name}.`,
+      });
+    });
+    return project;
+  },
+
+  async update(
+    id: string,
+    rawInput: unknown,
+    database: PersonalOSDatabase = db,
+  ): Promise<ProjectSpace> {
+    const existing = await database.project_spaces.get(id);
+    if (!existing) throw new Error("Không tìm thấy dự án.");
+    const parsed = projectSpaceCreateSchema.parse({
+      code: existing.code,
+      name: existing.name,
+      color: existing.color,
+      status: existing.status,
+      ...(rawInput as Record<string, unknown>),
+    });
+    const code = parsed.code.trim().toUpperCase();
+    const all = await database.project_spaces.toArray();
+    if (all.some((p) => p.id !== id && p.code.toUpperCase() === code && p.status !== "ARCHIVED")) {
+      throw new Error(`Mã dự án "${code}" đã thuộc về dự án khác.`);
+    }
+    const updated: ProjectSpace = {
+      ...existing,
+      code,
+      name: sanitizePlainText(parsed.name),
+      description: parsed.description ? sanitizePlainText(parsed.description) : null,
+      color: parsed.color,
+      status: parsed.status,
+      target_date: parsed.target_date ?? null,
+      updated_at: new Date().toISOString(),
+    };
+    await database.transaction("rw", database.project_spaces, database.audit_logs, async () => {
+      await database.project_spaces.put(updated);
+      await appendAudit(database, {
+        action: "PROJECT_UPDATE",
+        entity_type: "PROJECT",
+        entity_id: id,
+        previous_value: { code: existing.code, name: existing.name, status: existing.status },
+        new_value: { code: updated.code, name: updated.name, status: updated.status },
+        detail: `Cập nhật dự án ${updated.code} — ${updated.name}.`,
+      });
+    });
+    return updated;
+  },
+};
+
 export const SyncRepository = {
   async getSnapshot(database: PersonalOSDatabase = db): Promise<LocalSnapshot> {
     const tableNames: SyncEntityTable[] = [
       "user_profiles",
+      "project_spaces",
       "tasks",
       "task_dependencies",
       "daily_focus",
@@ -2047,11 +2213,12 @@ export const SyncRepository = {
       protocol_version: PROTOCOL_VERSION,
       sync_direction: direction,
       exported_at: new Date().toISOString(),
-      source_system: "Personal OS v4.0 (Local-First MVP)",
+      source_system: "Personal OS v4.3 (Local-First SaaS Core)",
       verification_status: "USER_REPORTED",
       data:
         direction === "SYNC_OUT"
           ? {
+              project_spaces: snapshot.project_spaces,
               tasks: snapshot.tasks,
               task_dependencies: snapshot.task_dependencies,
               daily_focus: snapshot.daily_focus,

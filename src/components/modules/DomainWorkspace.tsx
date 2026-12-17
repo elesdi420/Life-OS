@@ -27,7 +27,8 @@ import {
   formatDateDisplay,
   getDateKeyInTimezone,
 } from "@/lib/dates";
-import { formatVnd } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
+import { resolveAppLocale } from "@/lib/i18n";
 import {
   AlertBanner,
   Badge,
@@ -129,13 +130,13 @@ const DOMAIN_CONFIG: Record<
         .reduce((s, e) => s + Math.trunc(e.metric_value ?? 0), 0);
       return {
         label: "Đăng ký định kỳ đang hoạt động",
-        value: subTotal > 0 ? `${formatVnd(subTotal)}/tháng` : "Chưa có dữ liệu",
+        value: subTotal > 0 ? `${formatMoney(subTotal)}/tháng` : "Chưa có dữ liệu",
       };
     },
   },
   GOLDCAR12: {
-    title: "Dự án Goldcar12 — Goldcar OS",
-    subtitle: "Điều phối cột mốc phát hành, kiểm thử QA và đầu việc dự án phụ Goldcar12.",
+    title: "Dự án Trọng điểm — Flagship Project",
+    subtitle: "Điều phối cột mốc phát hành, kiểm thử QA và đầu việc dự án trọng điểm.",
     entryTypes: ["Cột mốc phát hành", "Hạng mục QA / Kiểm thử", "Tính năng / Cải tiến"],
     defaultUnit: "%",
     metricLabel: "Hoàn thiện (%)",
@@ -145,8 +146,8 @@ const DOMAIN_CONFIG: Record<
     }),
   },
   PROJECTS: {
-    title: "Dự án khác — Other Projects",
-    subtitle: "Quản lý các sáng kiến phụ và hướng phát triển nguồn thu nhập bổ sung.",
+    title: "Không gian Dự án — Projects Hub",
+    subtitle: "Quản lý các sáng kiến phụ, sản phẩm thương mại và nguồn thu nhập bổ sung.",
     entryTypes: ["Sáng kiến thu nhập phụ", "Thử nghiệm / MVP", "Cột mốc dự án"],
     defaultUnit: "%",
     metricLabel: "Tiến độ (%)",
@@ -167,6 +168,8 @@ export function DomainWorkspace({ module }: { module: DomainModuleKey }) {
 
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
+  const currency = profile?.currency ?? "VND";
+  const appLocale = resolveAppLocale(profile?.locale);
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
 
   const [entryModalOpen, setEntryModalOpen] = useState(false);
@@ -408,8 +411,8 @@ export function DomainWorkspace({ module }: { module: DomainModuleKey }) {
                     <span>Ngày: {formatDateDisplay(entry.entry_date, { timezone, dateFormat })}</span>
                     {entry.metric_value !== null && (
                       <span className="font-semibold text-slate-700 dark:text-slate-300">
-                        {entry.metric_unit?.includes("VND")
-                          ? `${formatVnd(entry.metric_value)} (${entry.metric_unit})`
+                        {entry.metric_unit?.includes("VND") || entry.metric_unit?.includes("USD")
+                          ? `${formatMoney(entry.metric_value, { currency: entry.metric_unit.includes("USD") ? "USD" : currency, locale: appLocale === "en" ? "en-US" : "vi-VN" })} (${entry.metric_unit})`
                           : `${entry.metric_value} ${entry.metric_unit ?? ""}`}
                       </span>
                     )}

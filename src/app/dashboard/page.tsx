@@ -38,6 +38,7 @@ import {
   QUADRANT_META,
 } from "@/domain/rules/taskRules";
 import { calculateFinanceSummary } from "@/domain/rules/financeRules";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import {
   DEFAULT_TIMEZONE,
   formatDateDisplay,
@@ -80,6 +81,7 @@ export default function DashboardPage() {
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
   const currency = profile?.currency ?? "VND";
+  const locale = resolveAppLocale(profile?.locale);
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
   const { monthStart, monthEnd } = useMemo(
     () => getMonthRange(new Date(), timezone),
@@ -148,22 +150,22 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Trung tâm Điều hành — Command Center
+            {tr(locale, "Trung tâm Điều hành — Command Center", "Command Center")}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Xin chào {profile?.display_name ?? "Hà"} • Ngày {formatDateDisplay(todayKey, { timezone, dateFormat })} • Mọi chỉ số được tính trực tiếp từ bản ghi thật cục bộ.
+            {tr(locale, "Xin chào", "Welcome")} {profile?.display_name ?? tr(locale, "Chủ không gian", "Workspace Owner")} • {formatDateDisplay(todayKey, { timezone, dateFormat, locale: profile?.locale })} • {tr(locale, "Mọi chỉ số được tính trực tiếp từ bản ghi thật cục bộ.", "All metrics derive strictly from live local records.")}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Link href="/focus">
             <Button variant="outline">
               <Target className="h-4 w-4" />
-              Trọng tâm hôm nay
+              {tr(locale, "Trọng tâm hôm nay", "Daily Focus")}
             </Button>
           </Link>
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
-            Tạo công việc
+            {tr(locale, "Tạo công việc", "New Task")}
           </Button>
         </div>
       </div>

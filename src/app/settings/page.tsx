@@ -117,7 +117,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
         <CardHeader>
           <CardTitle>Hồ sơ & Định dạng khu vực</CardTitle>
           <CardDescription>
-            Mặc định cho Hà: Tiếng Việt, VND, DD/MM/YYYY, 24 giờ, Thứ 2 đầu tuần, Asia/Ho_Chi_Minh.
+            Cấu hình ngôn ngữ (EN/VI), tiền tệ toàn cầu (USD/VND/EUR/SGD), múi giờ và lịch làm việc mặc định.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -150,6 +150,9 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
               <option value="Asia/Ho_Chi_Minh">Asia/Ho_Chi_Minh (GMT+7)</option>
               <option value="Asia/Bangkok">Asia/Bangkok (GMT+7)</option>
               <option value="Asia/Singapore">Asia/Singapore (GMT+8)</option>
+              <option value="America/New_York">America/New_York (EST/EDT)</option>
+              <option value="America/Los_Angeles">America/Los_Angeles (PST/PDT)</option>
+              <option value="Europe/London">Europe/London (GMT/BST)</option>
               <option value="UTC">UTC (GMT+0)</option>
             </Select>
           </div>
@@ -161,7 +164,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
               onChange={(e) => setLocale(e.target.value)}
             >
               <option value="vi-VN">Tiếng Việt (vi-VN)</option>
-              <option value="en-US">English (en-US — dữ liệu định dạng)</option>
+              <option value="en-US">English (en-US)</option>
             </Select>
           </div>
           <div>
@@ -172,7 +175,9 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
               onChange={(e) => setCurrency(e.target.value)}
             >
               <option value="VND">VND (₫ — Số nguyên)</option>
-              <option value="USD">USD</option>
+              <option value="USD">USD ($ — Cent integer)</option>
+              <option value="EUR">EUR (€ — Cent integer)</option>
+              <option value="SGD">SGD (S$ — Cent integer)</option>
             </Select>
           </div>
           <div>

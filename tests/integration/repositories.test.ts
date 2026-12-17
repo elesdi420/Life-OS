@@ -8,6 +8,7 @@ import {
   InboxRepository,
   KnowledgeRepository,
   ModuleEntryRepository,
+  ProjectRepository,
   SyncRepository,
   TaskRepository,
   WeeklyReviewRepository,
@@ -346,7 +347,7 @@ describe("Repository Integration Tests (Dexie + Business Rules)", () => {
     await WorkspaceRepository.initializeDemoWorkspace(testDb);
     const realTask = await TaskRepository.create(
       {
-        title: "Công việc thật của Hà",
+        title: "Công việc thật của người dùng",
         module: "CAREER",
         is_demo: false,
       },
@@ -563,5 +564,46 @@ describe("Repository Integration Tests (Dexie + Business Rules)", () => {
     expect(updatedMod.status).toBe("COMPLETED");
     const modLogs = await testDb.audit_logs.toArray();
     expect(modLogs.some((l) => l.action === "MODULE_ENTRY_UPDATE" && l.entity_id === modEntry.id)).toBe(true);
+  });
+
+  it("Stage 1 Commercial SaaS: Dynamic ProjectSpaces CRUD, Persona EN/USD Demo seeding & project_spaces sync", async () => {
+    const profile = await WorkspaceRepository.initializeDemoWorkspace(testDb, {
+      displayName: "Alex",
+      locale: "en-US",
+      currency: "USD",
+      persona: "SOLO_FOUNDER",
+      timezone: "UTC",
+    });
+    expect(profile.display_name).toBe("Alex");
+    expect(profile.currency).toBe("USD");
+    expect(profile.preferences.persona).toBe("SOLO_FOUNDER");
+    expect((await testDb.project_spaces.count())).toBe(2);
+    expect((await testDb.accounts.toArray())[0]?.currency).toBe("USD");
+
+    const proj = await ProjectRepository.create(
+      { code: "saas1", name: "Revenue Engine", description: "Polar billing", color: "#007AFF" },
+      testDb,
+    );
+    expect(proj.code).toBe("SAAS1");
+
+    await expect(
+      ProjectRepository.create({ code: "SAAS1", name: "Duplicate Code" }, testDb),
+    ).rejects.toThrow(/SAAS1/);
+
+    const updatedProj = await ProjectRepository.update(
+      proj.id,
+      { name: "Revenue Engine Pro", status: "ACTIVE" },
+      testDb,
+    );
+    expect(updatedProj.name).toBe("Revenue Engine Pro");
+
+    const projTask = await TaskRepository.create(
+      { title: "Integrate Polar Webhook", module: "PROJECTS", project_id: proj.id },
+      testDb,
+    );
+    expect(projTask.project_id).toBe(proj.id);
+
+    const exported = await SyncRepository.exportPayload("SYNC_FULL", testDb);
+    expect(exported.data.project_spaces?.some((p) => p.id === proj.id)).toBe(true);
   });
 });

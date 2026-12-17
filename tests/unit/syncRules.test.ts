@@ -23,6 +23,7 @@ const emptySnapshot: LocalSnapshot = {
   sources: [],
   knowledge_notes: [],
   module_entries: [],
+  project_spaces: [],
 };
 
 const sampleTask: Task = {

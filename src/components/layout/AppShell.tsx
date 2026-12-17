@@ -16,7 +16,6 @@ import {
   BookOpen,
   HeartPulse,
   Compass,
-  Car,
   FolderKanban,
   Bot,
   Library,
@@ -37,8 +36,11 @@ import {
   FolderOpen,
   Plus,
   ChevronRight,
+  Globe,
+  Crown,
 } from "lucide-react";
 import { toast } from "sonner";
+import type { PersonaKey } from "@/domain/entities/types";
 import { cn } from "@/lib/utils";
 import {
   useApprovals,
@@ -51,7 +53,8 @@ import { CommandPalette } from "@/components/layout/CommandPalette";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { SettingsRepository, WorkspaceRepository } from "@/lib/repositories";
 import { DEFAULT_TIMEZONE, formatLiveClock } from "@/lib/dates";
-import { AlertBanner, Badge, Button, DemoBadge, Modal } from "@/components/ui/primitives";
+import { NAV_LABELS_EN, resolveAppLocale, tr } from "@/lib/i18n";
+import { AlertBanner, Badge, Button, DemoBadge, Input, Label, Modal, Select } from "@/components/ui/primitives";
 
 interface NavItem {
   label: string;
@@ -79,17 +82,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [clock, setClock] = useState<{ weekday: string; dateStr: string; timeStr: string } | null>(null);
   const [busyWorkspace, setBusyWorkspace] = useState(false);
 
+  // Onboarding customization state
+  const [onbLocale, setOnbLocale] = useState<"vi-VN" | "en-US">("vi-VN");
+  const [onbCurrency, setOnbCurrency] = useState<"VND" | "USD">("VND");
+  const [onbName, setOnbName] = useState("");
+  const [onbPersona, setOnbPersona] = useState<PersonaKey>("SOLO_FOUNDER");
+
+  const isLandingPage = pathname === "/";
+  const locale = resolveAppLocale(profile?.locale);
   const pendingApprovalCount = approvals.filter((a) => a.status === "PENDING").length;
   const unprocessedInboxCount = inboxItems.filter((i) => i.status === "UNPROCESSED").length;
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const timeFormat = profile?.preferences.time_format ?? "24h";
+  const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
+  const rawLocale = profile?.locale ?? "vi-VN";
 
   useEffect(() => {
-    const update = () => setClock(formatLiveClock(new Date(), timezone, timeFormat));
+    if (isLandingPage) return;
+    const update = () =>
+      setClock(formatLiveClock(new Date(), timezone, timeFormat, rawLocale, dateFormat));
     update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
-  }, [timezone, timeFormat]);
+  }, [isLandingPage, timezone, timeFormat, rawLocale, dateFormat]);
 
   // macOS Spotlight (⌘K) + Jira shortcuts ("c" to Create Issue, "/" to Search)
   useEffect(() => {
@@ -146,8 +161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     {
       section: "PROJECTS",
       items: [
-        { label: "Goldcar12", href: "/goldcar12", icon: Car },
-        { label: "Dự án khác", href: "/projects", icon: FolderKanban },
+        { label: tr(locale, "Không gian Dự án", "Projects Hub"), href: "/projects", icon: FolderKanban },
       ],
     },
     {
@@ -165,10 +179,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         { label: "Nhật ký hoạt động", href: "/activity", icon: Activity },
         { label: "Tích hợp", href: "/integrations", icon: Plug },
         { label: "Quản lý dữ liệu", href: "/data", icon: Database },
+        { label: tr(locale, "Gói Pro & Bảng giá", "Plans & Pro"), href: "/pricing", icon: Crown },
         { label: "Cài đặt", href: "/settings", icon: Settings },
       ],
     },
-  ];
+  ].map((group) => ({
+    ...group,
+    items: group.items.map((item) => ({
+      ...item,
+      label: locale === "en" ? NAV_LABELS_EN[item.href] ?? item.label : item.label,
+    })),
+  }));
 
   // Jira-style breadcrumb derived from current route
   let currentBreadcrumb = { section: "COMMAND", label: "Tổng quan" };
@@ -185,10 +206,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const handleInitDemo = async () => {
     setBusyWorkspace(true);
     try {
-      await WorkspaceRepository.initializeDemoWorkspace();
-      toast.success("Đã nạp dữ liệu mẫu DEMO. Tất cả bản ghi mẫu đều có nhãn DEMO rõ ràng.");
+      await WorkspaceRepository.initializeDemoWorkspace(undefined, {
+        displayName: onbName,
+        locale: onbLocale,
+        currency: onbCurrency,
+        persona: onbPersona,
+        timezone: onbLocale === "en-US" ? "UTC" : DEFAULT_TIMEZONE,
+      });
+      toast.success(
+        onbLocale === "en-US"
+          ? "DEMO workspace loaded. Sample records are clearly labeled DEMO."
+          : "Đã nạp dữ liệu mẫu DEMO. Tất cả bản ghi mẫu đều có nhãn DEMO rõ ràng.",
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể khởi tạo dữ liệu DEMO.");
+      toast.error(err instanceof Error ? err.message : "Could not initialize DEMO workspace.");
     } finally {
       setBusyWorkspace(false);
     }
@@ -197,10 +228,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const handleInitEmpty = async () => {
     setBusyWorkspace(true);
     try {
-      await WorkspaceRepository.initializeEmptyWorkspace();
-      toast.success("Đã khởi tạo không gian làm việc trống.");
+      await WorkspaceRepository.initializeEmptyWorkspace(undefined, {
+        displayName: onbName,
+        locale: onbLocale,
+        currency: onbCurrency,
+        persona: onbPersona,
+        timezone: onbLocale === "en-US" ? "UTC" : DEFAULT_TIMEZONE,
+      });
+      toast.success(
+        onbLocale === "en-US"
+          ? "Blank workspace initialized."
+          : "Đã khởi tạo không gian làm việc trống.",
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể khởi tạo không gian trống.");
+      toast.error(err instanceof Error ? err.message : "Could not initialize empty workspace.");
     } finally {
       setBusyWorkspace(false);
     }
@@ -243,19 +284,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <Link
-          href="/dashboard"
+          href="/"
           className="flex items-center gap-2.5 group"
           onClick={() => setMobileMenuOpen(false)}
         >
           <div className="flex h-8.5 w-8.5 items-center justify-center rounded-[11px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] text-xs font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_12px_rgba(0,122,255,0.35)]">
-            POS
+            OS
           </div>
           <div className="leading-tight">
             <p className="text-[14px] font-semibold tracking-[-0.015em] text-slate-900 dark:text-slate-50">
-              Personal OS
+              LifeOS Command
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              v4.0 • Tahoe Edition
+              v4.3 • Global Edition
             </p>
           </div>
         </Link>
@@ -315,24 +356,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
 
-      {/* Owner Glass Pill Footer */}
+      {/* Owner & Plan Glass Pill Footer */}
       <div className="p-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.08]">
         <div className="rounded-2xl bg-white/55 px-3 py-2 text-xs border border-slate-900/[0.06] dark:bg-white/[0.05] dark:border-white/[0.08]">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
-              {profile?.display_name ?? "Hà"}
+          <div className="flex items-center justify-between gap-1">
+            <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {profile?.display_name ?? tr(locale, "Chủ không gian", "Workspace Owner")}
             </span>
-            <Badge className="bg-[#34C759]/15 text-[#1E8E3E] dark:bg-[#30D158]/20 dark:text-[#6CE88B] text-[10px]">
-              Local-First
-            </Badge>
+            <Link href="/pricing" onClick={() => setMobileMenuOpen(false)}>
+              <Badge className="bg-[#34C759]/15 text-[#1E8E3E] hover:bg-[#34C759]/25 dark:bg-[#30D158]/20 dark:text-[#6CE88B] text-[10px]">
+                Free Local
+              </Badge>
+            </Link>
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-            {timezone} • Phím tắt: <kbd className="font-mono">C</kbd> Tạo • <kbd className="font-mono">⌘K</kbd> Tìm
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            {profile?.currency ?? "VND"} • {locale.toUpperCase()} •{" "}
+            <Link href="/pricing" className="text-[#007AFF] hover:underline" onClick={() => setMobileMenuOpen(false)}>
+              Pro Cloud →
+            </Link>
           </p>
         </div>
       </div>
     </div>
   );
+
+  if (isLandingPage) {
+    return <>{children}</>;
+  }
 
   const showOnboarding = ready && profile && !profile.preferences.onboarding_completed;
 
@@ -444,6 +494,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               <Button
                 variant="outline"
+                size="sm"
+                className="h-8.5 px-2.5 text-xs font-semibold"
+                onClick={async () => {
+                  const nextLoc = locale === "en" ? "vi-VN" : "en-US";
+                  await SettingsRepository.updateProfile({ locale: nextLoc });
+                  toast.success(nextLoc === "en-US" ? "Switched UI to English" : "Đã chuyển sang Tiếng Việt");
+                }}
+                aria-label="Switch Language VI / EN"
+                title="Switch Language (VI / EN)"
+              >
+                <Globe className="h-3.5 w-3.5 text-[#007AFF]" />
+                {locale.toUpperCase()}
+              </Button>
+
+              <Button
+                variant="outline"
                 size="icon"
                 className="h-8.5 w-8.5"
                 onClick={() => void setTheme(resolvedTheme === "dark" ? "light" : "dark")}
@@ -495,26 +561,121 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <TaskFormModal open={globalCreateOpen} onClose={() => setGlobalCreateOpen(false)} />
 
-      {/* First-run workspace selector */}
+      {/* First-run Commercial Persona & Locale Onboarding */}
       <Modal
         open={Boolean(showOnboarding)}
         onClose={() => {}}
-        title="Chào mừng đến với Personal OS v4.0"
-        description="Trung tâm điều hành cá nhân Local-First • macOS Tahoe & Jira UX"
+        title={onbLocale === "en-US" ? "Welcome to LifeOS Command v4.3" : "Chào mừng đến với LifeOS Command v4.3"}
+        description={
+          onbLocale === "en-US"
+            ? "Local-First Personal & Founder Command Center • Choose your language, currency & starter profile"
+            : "Trung tâm điều hành cá nhân & Solo Founder • Chọn ngôn ngữ, tiền tệ & hồ sơ mẫu"
+        }
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[#FF9500]/30 bg-[#FF9500]/[0.09] p-3.5 text-xs text-amber-950 dark:text-amber-100 space-y-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-2xl border border-slate-900/[0.08] bg-white/55 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
+            <div>
+              <Label htmlFor="onb-name">{onbLocale === "en-US" ? "Your Name" : "Tên hiển thị"}</Label>
+              <Input
+                id="onb-name"
+                value={onbName}
+                onChange={(e) => setOnbName(e.target.value)}
+                placeholder={onbLocale === "en-US" ? "e.g. Alex" : "VD: Minh, An..."}
+              />
+            </div>
+            <div>
+              <Label htmlFor="onb-lang">{onbLocale === "en-US" ? "Language" : "Ngôn ngữ"}</Label>
+              <Select
+                id="onb-lang"
+                value={onbLocale}
+                onChange={(e) => {
+                  const v = e.target.value as "vi-VN" | "en-US";
+                  setOnbLocale(v);
+                  setOnbCurrency(v === "en-US" ? "USD" : "VND");
+                }}
+              >
+                <option value="vi-VN">Tiếng Việt (vi-VN)</option>
+                <option value="en-US">English (en-US)</option>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="onb-curr">{onbLocale === "en-US" ? "Currency" : "Tiền tệ"}</Label>
+              <Select
+                id="onb-curr"
+                value={onbCurrency}
+                onChange={(e) => setOnbCurrency(e.target.value as "VND" | "USD")}
+              >
+                <option value="VND">VND (₫)</option>
+                <option value="USD">USD ($)</option>
+              </Select>
+            </div>
+          </div>
+
+          <div>
+            <Label>{onbLocale === "en-US" ? "Choose Your Operating Persona" : "Chọn mô hình mẫu phù hợp với bạn"}</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {(
+                [
+                  {
+                    key: "SOLO_FOUNDER" as const,
+                    viTitle: "Solo Founder / Kinh doanh",
+                    enTitle: "Solo Founder / Builder",
+                    viDesc: "Dự án SaaS, doanh thu/chi phí, phê duyệt phát hành.",
+                    enDesc: "Product launches, MRR targets, and release approvals.",
+                  },
+                  {
+                    key: "TECH_PRO" as const,
+                    viTitle: "Chuyên gia / Dân Tech",
+                    enTitle: "Tech & Knowledge Pro",
+                    viDesc: "Lộ trình kỹ năng, dự án phụ, kho tri thức & tài chính.",
+                    enDesc: "Skill roadmaps, side apps, notes & cash flow.",
+                  },
+                  {
+                    key: "LIFE_RESET" as const,
+                    viTitle: "Tài chính & Kỷ luật sống",
+                    enTitle: "Life & Finance Reset",
+                    viDesc: "Quỹ khẩn cấp 6 tháng, trả góp, gym & giấc ngủ.",
+                    enDesc: "Emergency fund, debt payoff, budgets & daily habits.",
+                  },
+                ]
+              ).map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setOnbPersona(p.key)}
+                  className={cn(
+                    "rounded-2xl border p-3 text-left transition-all cursor-pointer",
+                    onbPersona === p.key
+                      ? "border-[#007AFF] bg-[#007AFF]/[0.09] ring-2 ring-[#007AFF]/20"
+                      : "border-slate-900/10 bg-white/50 hover:border-[#007AFF]/40 dark:border-white/10 dark:bg-white/[0.03]",
+                  )}
+                >
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {onbLocale === "en-US" ? p.enTitle : p.viTitle}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                    {onbLocale === "en-US" ? p.enDesc : p.viDesc}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#FF9500]/30 bg-[#FF9500]/[0.09] p-3 text-xs text-amber-950 dark:text-amber-100 space-y-1">
             <div className="flex items-center gap-2 font-semibold">
               <ShieldAlert className="h-4 w-4 shrink-0 text-[#FF9500]" />
-              <span>Thông báo bảo mật & lưu trữ trình duyệt (Local-First)</span>
+              <span>
+                {onbLocale === "en-US"
+                  ? "Local-First Privacy Notice"
+                  : "Thông báo bảo mật & lưu trữ trình duyệt (Local-First)"}
+              </span>
             </div>
-            <ul className="list-disc pl-5 space-y-1 leading-relaxed">
-              <li>Dữ liệu được lưu cục bộ trong trình duyệt hiện tại (IndexedDB / Dexie).</li>
-              <li>Hãy sao lưu JSON định kỳ tại mục Quản lý dữ liệu để bảo toàn bản ghi.</li>
-              <li>Chưa kết nối tự động ngân hàng, MoMo, Google Drive hay API ngoài; Finance OS vẫn là sổ thẩm quyền gốc.</li>
-              <li>Không nhập mật khẩu, khóa API hoặc tài liệu bảo mật của công ty (BR-014).</li>
-            </ul>
+            <p className="leading-relaxed">
+              {onbLocale === "en-US"
+                ? "Your workspace starts 100% locally inside this browser (IndexedDB) with zero signup required. Export JSON backups regularly and never store passwords or employer secrets."
+                : "Dữ liệu lưu cục bộ trên trình duyệt này (IndexedDB) — dùng thử miễn phí không cần đăng ký. Hãy sao lưu JSON định kỳ và không lưu mật khẩu hay dữ liệu mật công ty (BR-014)."}
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -523,15 +684,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-[#007AFF]" />
                   <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
-                    Khởi tạo kèm dữ liệu mẫu (DEMO)
+                    {onbLocale === "en-US" ? "Try Persona DEMO Data" : "Khởi tạo kèm dữ liệu mẫu (DEMO)"}
                   </h4>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Nạp công việc mẫu, tài khoản & giao dịch minh họa, phê duyệt, kho tri thức và 6 phân hệ cá nhân. Mọi bản ghi mẫu đều gắn nhãn <strong>DEMO</strong> và xóa riêng bất kỳ lúc nào.
+                  {onbLocale === "en-US"
+                    ? "Loads sample tasks, multi-currency accounts, projects, and reviews tagged DEMO (removable anytime)."
+                    : "Nạp công việc mẫu, dự án, tài chính và kho tri thức theo hồ sơ bạn chọn. Mọi bản ghi mẫu gắn nhãn DEMO."}
                 </p>
               </div>
               <Button className="mt-4 w-full" onClick={handleInitDemo} disabled={busyWorkspace}>
-                Dùng thử với dữ liệu DEMO
+                {onbLocale === "en-US" ? "Try with DEMO Data" : "Dùng thử với dữ liệu DEMO"}
               </Button>
             </div>
 
@@ -540,15 +703,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="flex items-center gap-2">
                   <FolderOpen className="h-4 w-4 text-slate-600 dark:text-slate-300" />
                   <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
-                    Bắt đầu không gian trống
+                    {onbLocale === "en-US" ? "Start Blank Workspace" : "Bắt đầu không gian trống"}
                   </h4>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Bắt đầu sạch hoàn toàn với danh mục thu/chi cơ bản và danh bạ tác nhân AI mặc định để nhập dữ liệu thật hoặc khôi phục từ JSON.
+                  {onbLocale === "en-US"
+                    ? "Clean slate with default categories & AI handoff registry ready for real data or JSON restore."
+                    : "Bắt đầu sạch hoàn toàn với danh mục cơ bản để nhập dữ liệu thật hoặc khôi phục từ JSON."}
                 </p>
               </div>
               <Button variant="outline" className="mt-4 w-full" onClick={handleInitEmpty} disabled={busyWorkspace}>
-                Bắt đầu không gian trống
+                {onbLocale === "en-US" ? "Start Blank Workspace" : "Bắt đầu không gian trống"}
               </Button>
             </div>
           </div>

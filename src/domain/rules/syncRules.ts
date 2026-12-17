@@ -10,6 +10,7 @@ import type {
   InboxItem,
   KnowledgeNote,
   ModuleEntry,
+  ProjectSpace,
   Source,
   SyncExportPayload,
   Task,
@@ -40,6 +41,7 @@ export type SyncEntityTable =
   | "sources"
   | "knowledge_notes"
   | "module_entries"
+  | "project_spaces"
   | "user_profiles";
 
 export type SyncItemDecision = "CREATE" | "DUPLICATE_IDENTICAL" | "CONFLICT";
@@ -90,18 +92,25 @@ export interface LocalSnapshot {
   sources: Source[];
   knowledge_notes: KnowledgeNote[];
   module_entries: ModuleEntry[];
+  project_spaces: ProjectSpace[];
 }
 
 function stableStringify(obj: unknown): string {
+  if (obj === undefined) {
+    return "null";
+  }
   if (obj === null || typeof obj !== "object") {
     return JSON.stringify(obj);
   }
   if (Array.isArray(obj)) {
     return `[${obj.map(stableStringify).join(",")}]`;
   }
-  const keys = Object.keys(obj as Record<string, unknown>).sort();
+  const rec = obj as Record<string, unknown>;
+  const keys = Object.keys(rec)
+    .filter((k) => rec[k] !== undefined)
+    .sort();
   return `{${keys
-    .map((k) => `${JSON.stringify(k)}:${stableStringify((obj as Record<string, unknown>)[k])}`)
+    .map((k) => `${JSON.stringify(k)}:${stableStringify(rec[k])}`)
     .join(",")}}`;
 }
 
@@ -112,7 +121,7 @@ function extractLabel(table: SyncEntityTable, rec: Record<string, unknown>): str
   if (table === "approvals") {
     return `${String(rec.request_code ?? "")} — ${String(rec.requested_action ?? "")}`;
   }
-  if (table === "accounts" || table === "categories" || table === "agents" || table === "sources") {
+  if (table === "accounts" || table === "categories" || table === "agents" || table === "sources" || table === "project_spaces") {
     return String(rec.name ?? rec.id ?? "");
   }
   if (table === "transactions") {

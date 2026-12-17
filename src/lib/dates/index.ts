@@ -45,9 +45,11 @@ export function formatDateDisplay(
     timezone?: string;
     dateFormat?: "DD/MM/YYYY" | "YYYY-MM-DD";
     fallback?: string;
+    locale?: string;
   },
 ): string {
-  const fallback = options?.fallback ?? "Chưa đặt";
+  const isEn = options?.locale?.toLowerCase().startsWith("en");
+  const fallback = options?.fallback ?? (isEn ? "Unset" : "Chưa đặt");
   if (!value) return fallback;
   const timezone = options?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = options?.dateFormat ?? "DD/MM/YYYY";
@@ -64,9 +66,11 @@ export function formatDateTimeDisplay(
     timeFormat?: "24h" | "12h";
     dateFormat?: "DD/MM/YYYY" | "YYYY-MM-DD";
     fallback?: string;
+    locale?: string;
   },
 ): string {
-  const fallback = options?.fallback ?? "Chưa có dữ liệu";
+  const isEn = options?.locale?.toLowerCase().startsWith("en");
+  const fallback = options?.fallback ?? (isEn ? "No data" : "Chưa có dữ liệu");
   if (!value) return fallback;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return fallback;
@@ -75,8 +79,9 @@ export function formatDateTimeDisplay(
     timezone,
     dateFormat: options?.dateFormat ?? "DD/MM/YYYY",
     fallback,
+    locale: options?.locale,
   });
-  const timePart = new Intl.DateTimeFormat("vi-VN", {
+  const timePart = new Intl.DateTimeFormat(isEn ? "en-US" : "vi-VN", {
     timeZone: timezone,
     hour: "2-digit",
     minute: "2-digit",
@@ -139,13 +144,20 @@ export function formatLiveClock(
   date: Date,
   timezone: string = DEFAULT_TIMEZONE,
   timeFormat: "24h" | "12h" = "24h",
+  locale: string = "vi-VN",
+  dateFormat: "DD/MM/YYYY" | "YYYY-MM-DD" = "DD/MM/YYYY",
 ): { weekday: string; dateStr: string; timeStr: string } {
-  const weekday = new Intl.DateTimeFormat("vi-VN", {
+  const intlLocale = locale.toLowerCase().startsWith("en") ? "en-US" : "vi-VN";
+  const weekday = new Intl.DateTimeFormat(intlLocale, {
     timeZone: timezone,
     weekday: "long",
   }).format(date);
-  const dateStr = formatDateDisplay(date.toISOString(), { timezone });
-  const timeStr = new Intl.DateTimeFormat("vi-VN", {
+  const dateStr = formatDateDisplay(date.toISOString(), {
+    timezone,
+    dateFormat,
+    locale: intlLocale,
+  });
+  const timeStr = new Intl.DateTimeFormat(intlLocale, {
     timeZone: timezone,
     hour: "2-digit",
     minute: "2-digit",

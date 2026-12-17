@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.3.0] — 2026-12-17
+### Added — Commercial SaaS Foundation (Stage 1)
+- **Public SaaS Landing Page (`/`) & Plans View (`/pricing`):** macOS Tahoe Liquid Glass landing page with live EN/VI toggle, Light/Dark theme switcher, architecture trust matrix, and Freemium Free Local-First vs Pro Cloud pricing preview.
+- **Global Localization (`vi` / `en`) & Live Language Toggle:** Added `src/lib/i18n/index.ts`, locale-aware clock/date formatting in `src/lib/dates/index.ts`, and instant toolbar language switching (`VI | EN`).
+- **Multi-Currency Minor-Unit Integer Engine (`src/lib/currency/index.ts`):** Deterministic exact math for zero-decimal currencies (`VND`) and 2-decimal cent currencies (`USD`, `EUR`, `SGD`) across Finance Tracker and Weekly Review forms.
+- **Dynamic Project Spaces (`/projects`, Dexie v3):** Added `ProjectSpace` entity, `project_spaces` IndexedDB store, `ProjectRepository` CRUD, optional `project_id` on Tasks/Goals/ModuleEntries, and `/goldcar12` legacy redirect to `/projects`.
+- **Persona Onboarding & Neutral Ownership:** Removed personal hardcodes (`owner-ha`, `Hà`, `Goldcar12`) in favor of `owner-local` / customizable display name and 3 Persona demo presets (`SOLO_FOUNDER`, `TECH_PRO`, `LIFE_RESET`).
+- **Complete 19-Table + SaaS Billing Cloud Migration Blueprint (`supabase/migrations/0001_initial_schema.sql`):** Expanded Supabase PostgreSQL + Row Level Security (RLS) migration to cover all 19 IndexedDB stores plus `plans` and `subscriptions` tables for Polar/LemonSqueezy/Stripe billing.
+
 ## [4.2.1] — 2026-12-17
 ### Fixed
 - **Repository & Domain Invariant Hardening:** Added `TaskRepository.update` input sanitization and Zod schema validation, atomic `InboxRepository.convertToTask` transaction locking against double-conversion, `TaskRepository.removeDependency` audit logging + inherited `is_demo` on `addDependency`, strict `target_id` binding in `validateTaskTransitionToDone` (`BR-024`), case-insensitive `generateDisplayId` deduplication, active-account validation on `FinanceRepository.updateTransaction` (preserving already-archived account history in the UI), integer VND validation in `FinanceRepository.updateDebtStatus`, `WeeklyReview` week-scoped task completion (`countTasksCompletedInRange`), User Preferences default module/priority wiring in `TaskFormModal` & inline quick-create, and full `ModuleEntryRepository.update` CRUD editing in `DomainWorkspace`.

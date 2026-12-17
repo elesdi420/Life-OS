@@ -67,6 +67,7 @@ const columnHelper = createColumnHelper<Task>();
 type QuickFilterKey = "OVERDUE" | "DUE_TODAY" | "HIGH_PRIORITY" | "NEEDS_APPROVAL" | "IN_PROGRESS";
 
 function TasksContent() {
+  "use no memo";
   const searchParams = useSearchParams();
   const profile = useUserProfile();
   const tasks = useTasks();

@@ -47,7 +47,7 @@ import {
   getDateKeyInTimezone,
   getMonthRange,
 } from "@/lib/dates";
-import { formatVnd, parseVndInput } from "@/lib/currency";
+import { formatMoneyForInput, formatVnd, parseMoneyInput } from "@/lib/currency";
 import {
   AlertBanner,
   Badge,
@@ -158,9 +158,9 @@ export default function FinancePage() {
   const handleTxSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const amount = parseVndInput(String(fd.get("amount") ?? ""));
+    const amount = parseMoneyInput(String(fd.get("amount") ?? ""), currency);
     if (amount === null || amount <= 0) {
-      toast.error("Số tiền giao dịch phải là số nguyên dương VND (BR-009).");
+      toast.error(`Số tiền giao dịch phải lớn hơn 0 (${currency}).`);
       return;
     }
     const type = String(fd.get("transaction_type")) as TransactionType;
@@ -194,10 +194,10 @@ export default function FinancePage() {
   const handleAccountSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const opening = parseVndInput(String(fd.get("opening_balance") ?? "0"));
-    const reserved = parseVndInput(String(fd.get("reserved_amount") ?? "0"));
+    const opening = parseMoneyInput(String(fd.get("opening_balance") ?? "0"), currency);
+    const reserved = parseMoneyInput(String(fd.get("reserved_amount") ?? "0"), currency);
     if (opening === null || reserved === null || reserved < 0) {
-      toast.error("Số dư đầu kỳ và quỹ dự phòng phải là số nguyên VND hợp lệ (BR-009).");
+      toast.error(`Số dư đầu kỳ và quỹ dự phòng không hợp lệ (${currency}).`);
       return;
     }
     try {
@@ -222,9 +222,9 @@ export default function FinancePage() {
     e.preventDefault();
     if (modal?.kind !== "reserved") return;
     const fd = new FormData(e.currentTarget);
-    const reserved = parseVndInput(String(fd.get("reserved_amount") ?? ""));
+    const reserved = parseMoneyInput(String(fd.get("reserved_amount") ?? ""), currency);
     if (reserved === null || reserved < 0) {
-      toast.error("Quỹ dự phòng phải là số nguyên VND không âm.");
+      toast.error(`Quỹ dự phòng không hợp lệ (${currency}).`);
       return;
     }
     try {
@@ -259,9 +259,9 @@ export default function FinancePage() {
   const handleBudgetSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const allocated = parseVndInput(String(fd.get("allocated_amount") ?? ""));
+    const allocated = parseMoneyInput(String(fd.get("allocated_amount") ?? ""), currency);
     if (allocated === null || allocated <= 0) {
-      toast.error("Hạn mức ngân sách phải là số nguyên dương VND.");
+      toast.error(`Hạn mức ngân sách phải lớn hơn 0 (${currency}).`);
       return;
     }
     try {
@@ -290,11 +290,11 @@ export default function FinancePage() {
   const handleDebtSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const outstanding = parseVndInput(String(fd.get("outstanding_amount") ?? ""));
+    const outstanding = parseMoneyInput(String(fd.get("outstanding_amount") ?? ""), currency);
     const rawInst = String(fd.get("installment_amount") ?? "").trim();
-    const installment = rawInst ? parseVndInput(rawInst) : null;
+    const installment = rawInst ? parseMoneyInput(rawInst, currency) : null;
     if (outstanding === null || outstanding < 0 || (rawInst && (installment === null || installment < 0))) {
-      toast.error("Số tiền nợ / trả góp phải là số nguyên VND không âm.");
+      toast.error(`Số tiền nợ / trả góp không hợp lệ (${currency}).`);
       return;
     }
     try {
@@ -317,10 +317,10 @@ export default function FinancePage() {
   const handleGoalSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const target = parseVndInput(String(fd.get("target_value") ?? ""));
-    const current = parseVndInput(String(fd.get("current_value") ?? "0"));
+    const target = parseMoneyInput(String(fd.get("target_value") ?? ""), currency);
+    const current = parseMoneyInput(String(fd.get("current_value") ?? "0"), currency);
     if (target === null || target <= 0 || current === null || current < 0) {
-      toast.error("Giá trị mục tiêu phải là số nguyên VND hợp lệ.");
+      toast.error(`Giá trị mục tiêu không hợp lệ (${currency}).`);
       return;
     }
     try {
@@ -345,9 +345,9 @@ export default function FinancePage() {
     e.preventDefault();
     if (modal?.kind !== "goalProgress") return;
     const fd = new FormData(e.currentTarget);
-    const nextVal = parseVndInput(String(fd.get("current_value") ?? ""));
+    const nextVal = parseMoneyInput(String(fd.get("current_value") ?? ""), currency);
     if (nextVal === null || nextVal < 0) {
-      toast.error("Giá trị tiến độ phải là số nguyên không âm.");
+      toast.error(`Giá trị tiến độ không hợp lệ (${currency}).`);
       return;
     }
     try {
@@ -1136,8 +1136,14 @@ export default function FinancePage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="tx-amount">Số tiền (VND nguyên) *</Label>
-                <Input id="tx-amount" name="amount" defaultValue={modal.editing ? String(modal.editing.amount) : ""} placeholder="VD: 500000" required />
+                <Label htmlFor="tx-amount">Số tiền ({currency}) *</Label>
+                <Input
+                  id="tx-amount"
+                  name="amount"
+                  defaultValue={modal.editing ? formatMoneyForInput(modal.editing.amount, currency) : ""}
+                  placeholder={currency === "VND" ? "VD: 500000" : "e.g. 19.99"}
+                  required
+                />
               </div>
               <div>
                 <Label htmlFor="tx-date">Ngày giao dịch *</Label>
@@ -1189,12 +1195,12 @@ export default function FinancePage() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="acc-opening">Số dư đầu kỳ (VND)</Label>
+              <Label htmlFor="acc-opening">Số dư đầu kỳ ({currency})</Label>
               <Input id="acc-opening" name="opening_balance" defaultValue="0" required />
             </div>
           </div>
           <div>
-            <Label htmlFor="acc-reserved">Quỹ dự phòng tách riêng (VND)</Label>
+            <Label htmlFor="acc-reserved">Quỹ dự phòng tách riêng ({currency})</Label>
             <Input id="acc-reserved" name="reserved_amount" defaultValue="0" />
           </div>
           <div>
@@ -1216,8 +1222,8 @@ export default function FinancePage() {
         {modal?.kind === "reserved" && (
           <form onSubmit={handleReservedSubmit} className="space-y-3">
             <div>
-              <Label htmlFor="res-amt">Số tiền dự phòng tách riêng (VND nguyên)</Label>
-              <Input id="res-amt" name="reserved_amount" defaultValue={String(modal.account.reserved_amount)} required />
+              <Label htmlFor="res-amt">Số tiền dự phòng tách riêng ({currency})</Label>
+              <Input id="res-amt" name="reserved_amount" defaultValue={formatMoneyForInput(modal.account.reserved_amount, currency)} required />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
@@ -1272,11 +1278,11 @@ export default function FinancePage() {
               </div>
             )}
             <div>
-              <Label>Hạn mức phân bổ (VND nguyên) *</Label>
+              <Label>Hạn mức phân bổ ({currency}) *</Label>
               <Input
                 name="allocated_amount"
-                defaultValue={modal.editing ? String(modal.editing.allocated_amount) : ""}
-                placeholder="VD: 4000000"
+                defaultValue={modal.editing ? formatMoneyForInput(modal.editing.allocated_amount, currency) : ""}
+                placeholder={currency === "VND" ? "VD: 4000000" : "e.g. 500.00"}
                 required
               />
             </div>
@@ -1308,7 +1314,7 @@ export default function FinancePage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Dư nợ còn lại (VND) *</Label>
+              <Label>Dư nợ còn lại ({currency}) *</Label>
               <Input name="outstanding_amount" required />
             </div>
             <div>
@@ -1335,11 +1341,11 @@ export default function FinancePage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Mục tiêu (VND) *</Label>
+              <Label>Mục tiêu ({currency}) *</Label>
               <Input name="target_value" required />
             </div>
             <div>
-              <Label>Hiện đạt (VND)</Label>
+              <Label>Hiện đạt ({currency})</Label>
               <Input name="current_value" defaultValue="0" />
             </div>
           </div>
@@ -1362,8 +1368,8 @@ export default function FinancePage() {
         {modal?.kind === "goalProgress" && (
           <form onSubmit={handleGoalProgressSubmit} className="space-y-3">
             <div>
-              <Label htmlFor="gp-val">Giá trị hiện đạt mới (VND nguyên)</Label>
-              <Input id="gp-val" name="current_value" defaultValue={String(modal.goal.current_value)} required />
+              <Label htmlFor="gp-val">Giá trị hiện đạt mới ({currency})</Label>
+              <Input id="gp-val" name="current_value" defaultValue={formatMoneyForInput(modal.goal.current_value, currency)} required />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
