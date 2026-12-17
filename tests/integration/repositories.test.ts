@@ -1,0 +1,410 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { PersonalOSDatabase } from "@/lib/storage/db";
+import {
+  AgentRepository,
+  ApprovalRepository,
+  DailyFocusRepository,
+  FinanceRepository,
+  InboxRepository,
+  KnowledgeRepository,
+  ModuleEntryRepository,
+  SyncRepository,
+  TaskRepository,
+  WeeklyReviewRepository,
+  WorkspaceRepository,
+} from "@/lib/repositories";
+import { calculateFinanceSummary } from "@/domain/rules/financeRules";
+import { deriveQuadrant } from "@/domain/rules/taskRules";
+
+let testDb: PersonalOSDatabase;
+
+beforeEach(async () => {
+  testDb = new PersonalOSDatabase(`TestPersonalOS_${Math.random().toString(36).slice(2)}`);
+  await WorkspaceRepository.ensureInitialized(testDb);
+});
+
+afterEach(async () => {
+  await testDb.delete();
+});
+
+describe("Repository Integration Tests (Dexie + Business Rules)", () => {
+  it("AC-001, AC-003, AC-005, AC-020, AC-021, AC-022: Task CRUD, duplicate ID rejection, DONE evidence & approval gates, audit logs", async () => {
+    const task = await TaskRepository.create(
+      {
+        display_id: "GC12-20261216-001",
+        title: "Phát hành Goldcar12",
+        module: "GOLDCAR12",
+        priority: "P1",
+        importance: "HIGH",
+        urgency: "HIGH",
+        requires_approval: true,
+      },
+      testDb,
+    );
+
+    // Duplicate display_id rejected (AC-003)
+    await expect(
+      TaskRepository.create(
+        {
+          display_id: "GC12-20261216-001",
+          title: "Trùng mã",
+          module: "GOLDCAR12",
+        },
+        testDb,
+      ),
+    ).rejects.toThrow(/BR-002/);
+
+    // Missing completion_criteria & evidence blocks DONE (AC-005)
+    await expect(
+      TaskRepository.updateStatus(task.id, "DONE", testDb),
+    ).rejects.toThrow(/BR-003/);
+
+    // Add criteria & evidence, still blocked because approval not approved (AC-021)
+    await TaskRepository.update(
+      task.id,
+      { completion_criteria: "Pass QA", evidence: "Build green" },
+      testDb,
+    );
+    await expect(
+      TaskRepository.updateStatus(task.id, "DONE", testDb),
+    ).rejects.toThrow(/BR-004/);
+
+    // Create & approve scoped Approval (AC-020)
+    const approval = await ApprovalRepository.create(
+      {
+        requested_action: "Phê duyệt phát hành Goldcar12",
+        category: "PRODUCTION_DEPLOYMENT",
+        target_entity: "TASK",
+        target_id: task.id,
+        requester: "Codex",
+        risk_level: "HIGH",
+        scope: "Chỉ phiên bản hiện tại",
+      },
+      testDb,
+    );
+    await ApprovalRepository.decide(
+      approval.id,
+      "APPROVED",
+      "Đã kiểm thử đủ",
+      "Hà",
+      testDb,
+    );
+
+    // Now transition to DONE succeeds!
+    const completed = await TaskRepository.updateStatus(task.id, "DONE", testDb);
+    expect(completed.status).toBe("DONE");
+    expect(completed.completed_at).not.toBeNull();
+
+    // Archive (soft delete) works
+    const archived = await TaskRepository.archive(task.id, testDb);
+    expect(archived.archived_at).not.toBeNull();
+
+    // Audit logs recorded (AC-022)
+    const logs = await testDb.audit_logs.toArray();
+    expect(logs.some((l) => l.action === "TASK_CREATE")).toBe(true);
+    expect(logs.some((l) => l.result === "BLOCKED")).toBe(true);
+    expect(logs.some((l) => l.action === "APPROVAL_APPROVED")).toBe(true);
+    expect(logs.some((l) => l.action === "TASK_ARCHIVE")).toBe(true);
+  });
+
+  it("AC-007 & AC-009: Moving quadrant updates importance & urgency and persists", async () => {
+    const task = await TaskRepository.create(
+      {
+        title: "Học an ninh mạng",
+        module: "LEARNING",
+        importance: "HIGH",
+        urgency: "LOW",
+      },
+      testDb,
+    );
+    expect(deriveQuadrant(task.importance, task.urgency)).toBe("Q2");
+
+    await TaskRepository.moveQuadrant(task.id, "Q3", testDb);
+    const reloaded = await testDb.tasks.get(task.id);
+    expect(reloaded?.importance).toBe("LOW");
+    expect(reloaded?.urgency).toBe("HIGH");
+    expect(deriveQuadrant(reloaded!.importance, reloaded!.urgency)).toBe("Q3");
+  });
+
+  it("AC-016 / BR-006: Daily Focus enforces strict max 3 tasks per day", async () => {
+    const t1 = await TaskRepository.create({ title: "Việc 1", module: "COMMAND" }, testDb);
+    const t2 = await TaskRepository.create({ title: "Việc 2", module: "COMMAND" }, testDb);
+    const t3 = await TaskRepository.create({ title: "Việc 3", module: "COMMAND" }, testDb);
+    const t4 = await TaskRepository.create({ title: "Việc 4", module: "COMMAND" }, testDb);
+
+    await DailyFocusRepository.addFocusTask("2026-12-16", t1.id, true, testDb);
+    await DailyFocusRepository.addFocusTask("2026-12-16", t2.id, true, testDb);
+    await DailyFocusRepository.addFocusTask("2026-12-16", t3.id, true, testDb);
+
+    await expect(
+      DailyFocusRepository.addFocusTask("2026-12-16", t4.id, true, testDb),
+    ).rejects.toThrow(/BR-006/);
+  });
+
+  it("FR-006: Universal Inbox detects duplicates before conversion and supports linking", async () => {
+    const existingTask = await TaskRepository.create(
+      {
+        title: "Hủy gói đăng ký Canva",
+        module: "LIFE",
+        source_reference: "REF-CANVA-01",
+      },
+      testDb,
+    );
+    const inbox = await InboxRepository.create(
+      {
+        title: "Hủy gói đăng ký Canva",
+        source_type: "NOTE",
+        source_reference: "REF-CANVA-01",
+      },
+      testDb,
+    );
+
+    const dupes = await InboxRepository.findPotentialDuplicates(inbox, testDb);
+    expect(dupes.length).toBe(1);
+    expect(dupes[0]?.id).toBe(existingTask.id);
+
+    await expect(
+      InboxRepository.convertToTask(
+        inbox.id,
+        { module: "LIFE", priority: "P2", allowDuplicate: false },
+        testDb,
+      ),
+    ).rejects.toThrow(/tương tự/);
+
+    const linked = await InboxRepository.linkToTask(inbox.id, existingTask.id, testDb);
+    expect(linked.status).toBe("LINKED");
+    expect(linked.linked_task_id).toBe(existingTask.id);
+  });
+
+  it("AC-010..AC-015 & AC-017..AC-019: Finance persistence & Weekly Review partial entry without mutating budgets", async () => {
+    const acc1 = await FinanceRepository.createAccount(
+      {
+        name: "VCB",
+        account_type: "BANK",
+        opening_balance: 5000000,
+        reserved_amount: 1000000,
+      },
+      testDb,
+    );
+    const acc2 = await FinanceRepository.createAccount(
+      {
+        name: "Tiết kiệm",
+        account_type: "SAVINGS",
+        opening_balance: 0,
+        reserved_amount: 0,
+      },
+      testDb,
+    );
+
+    await FinanceRepository.createTransaction(
+      {
+        account_id: acc1.id,
+        transaction_type: "INCOME",
+        amount: 15000000,
+        status: "CONFIRMED",
+        transaction_date: "2026-12-16",
+        description: "Lương",
+      },
+      testDb,
+    );
+    await FinanceRepository.createTransaction(
+      {
+        account_id: acc1.id,
+        transaction_type: "INCOME",
+        amount: 3000000,
+        status: "EXPECTED",
+        transaction_date: "2026-12-16",
+        description: "Thưởng dự kiến",
+      },
+      testDb,
+    );
+    await FinanceRepository.createTransaction(
+      {
+        account_id: acc1.id,
+        destination_account_id: acc2.id,
+        transaction_type: "TRANSFER",
+        amount: 2000000,
+        status: "CONFIRMED",
+        transaction_date: "2026-12-16",
+        description: "Chuyển tiết kiệm",
+      },
+      testDb,
+    );
+
+    const budget = await FinanceRepository.createBudget(
+      {
+        category_id: "cat-exp-food",
+        period_start: "2026-12-01",
+        period_end: "2026-12-31",
+        allocated_amount: 4000000,
+      },
+      testDb,
+    );
+
+    const [accounts, transactions, budgets, categories, debts] = await Promise.all([
+      testDb.accounts.toArray(),
+      testDb.transactions.toArray(),
+      testDb.budgets.toArray(),
+      testDb.categories.toArray(),
+      testDb.debts.toArray(),
+    ]);
+    const summary = calculateFinanceSummary({
+      accounts,
+      transactions,
+      budgets,
+      categories,
+      debts,
+    });
+    expect(summary.totalConfirmedIncome).toBe(15000000);
+    expect(summary.totalRecordedBalance).toBe(20000000); // 5M + 15M; expected 3M excluded; transfer keeps total equal
+
+    // Partial Weekly Review entry (AC-017, AC-018, AC-019)
+    const review = await WeeklyReviewRepository.saveReview(
+      {
+        week_start: "2026-12-14",
+        week_end: "2026-12-20",
+        achievements: "Ổn định dòng tiền",
+        proposed_budget_adjustments: "Đề xuất tăng ngân sách ăn uống lên 4.500.000",
+        next_week_priorities: ["Học bảo mật"],
+      },
+      testDb,
+    );
+
+    expect(review.calculated_income).toBe(15000000);
+    expect(review.reported_income).toBeNull(); // Missing data not converted to 0 (BR-016)
+    expect(review.gym_sessions).toBeNull();
+
+    // Budget was NOT automatically modified (AC-019)
+    const budgetAfter = await testDb.budgets.get(budget.id);
+    expect(budgetAfter?.allocated_amount).toBe(4000000);
+  });
+
+  it("AC-023..AC-027: Export -> Restore -> Duplicate idempotency -> Conflict confirmation -> Invalid rejected", async () => {
+    const task = await TaskRepository.create(
+      {
+        display_id: "CMD-20261216-777",
+        title: "Bản gốc xuất dữ liệu",
+        module: "COMMAND",
+      },
+      testDb,
+    );
+
+    const exported = await SyncRepository.exportPayload("SYNC_FULL", testDb);
+    expect(exported.schema_version).toBe("4.0.0");
+    expect(exported.exported_at).toBeTruthy();
+
+    // Re-importing identical payload produces 0 duplicates (AC-026)
+    const rawExport = JSON.stringify(exported);
+    const dupPreview = await SyncRepository.previewImport(rawExport, testDb);
+    expect(dupPreview.valid).toBe(true);
+    expect(dupPreview.counts.create).toBe(0);
+    expect(dupPreview.counts.conflict).toBe(0);
+    const dupRes = await SyncRepository.applyImport(dupPreview, {}, testDb);
+    expect(dupRes.created).toBe(0);
+    expect(await testDb.tasks.count()).toBe(1);
+
+    // Invalid import leaves existing records untouched (AC-025)
+    const invalidPreview = await SyncRepository.previewImport("{bad", testDb);
+    expect(invalidPreview.valid).toBe(false);
+    expect(await testDb.tasks.count()).toBe(1);
+
+    // Restore into a fresh DB (AC-024)
+    const freshDb = new PersonalOSDatabase(`RestoreDB_${Math.random().toString(36).slice(2)}`);
+    try {
+      const restorePreview = await SyncRepository.previewImport(rawExport, freshDb);
+      const restored = await SyncRepository.applyImport(restorePreview, {}, freshDb);
+      expect(restored.created).toBeGreaterThan(0);
+      expect((await freshDb.tasks.get(task.id))?.title).toBe("Bản gốc xuất dữ liệu");
+    } finally {
+      await freshDb.delete();
+    }
+
+    // Conflict requires explicit user decision (AC-027)
+    await TaskRepository.update(task.id, { title: "Bản cục bộ đã sửa" }, testDb);
+    const conflictPreview = await SyncRepository.previewImport(rawExport, testDb);
+    expect(conflictPreview.counts.conflict).toBeGreaterThanOrEqual(1);
+    await expect(
+      SyncRepository.applyImport(conflictPreview, {}, testDb),
+    ).rejects.toThrow(/xung đột/i);
+
+    // Resolve conflicts keeping local
+    const resolutions: Record<string, "KEEP_LOCAL"> = {};
+    for (const item of conflictPreview.items.filter((i) => i.decision === "CONFLICT")) {
+      resolutions[`${item.table}:${item.id}`] = "KEEP_LOCAL";
+    }
+    await SyncRepository.applyImport(conflictPreview, resolutions, testDb);
+    expect((await testDb.tasks.get(task.id))?.title).toBe("Bản cục bộ đã sửa");
+  });
+
+  it("AC-032 & AC-033: Blocks fake CONNECTED agent status and cleanly removes DEMO data without touching real records", async () => {
+    // BR-015 / AC-032
+    await expect(
+      AgentRepository.updateAgent("agent-chatgpt", { integration_status: "CONNECTED" }, testDb),
+    ).rejects.toThrow(/BR-015/);
+
+    // Load DEMO + create 1 real task, then clear ONLY DEMO records
+    await WorkspaceRepository.initializeDemoWorkspace(testDb);
+    const realTask = await TaskRepository.create(
+      {
+        title: "Công việc thật của Hà",
+        module: "CAREER",
+        is_demo: false,
+      },
+      testDb,
+    );
+
+    expect(await testDb.tasks.count()).toBe(8); // 7 demo + 1 real
+    const { removedCount } = await WorkspaceRepository.clearDemoDataOnly(testDb);
+    expect(removedCount).toBeGreaterThan(0);
+
+    const remainingTasks = await testDb.tasks.toArray();
+    expect(remainingTasks.length).toBe(1);
+    expect(remainingTasks[0]?.id).toBe(realTask.id);
+  });
+
+  it("Phase 3 Local Modules + Finance CRUD: Knowledge Base, Module Entries, Finance edit/category/goal progress persist and export", async () => {
+    const note = await KnowledgeRepository.create(
+      {
+        title: "Zero Trust Notes",
+        content: "Verify explicitly",
+        module: "LEARNING",
+        tags: ["cybersecurity"],
+        pinned: true,
+      },
+      testDb,
+    );
+    await KnowledgeRepository.update(note.id, { pinned: false }, testDb);
+    expect((await testDb.knowledge_notes.get(note.id))?.pinned).toBe(false);
+
+    const entry = await ModuleEntryRepository.create(
+      {
+        module: "HEALTH",
+        entry_type: "Tập Gym",
+        title: "Buổi tập chiều",
+        entry_date: "2026-12-16",
+        metric_value: 1,
+        metric_unit: "buổi",
+      },
+      testDb,
+    );
+    await ModuleEntryRepository.updateStatus(entry.id, "COMPLETED", testDb);
+    expect((await testDb.module_entries.get(entry.id))?.status).toBe("COMPLETED");
+
+    const cat = await FinanceRepository.createCategory(
+      { name: "Sách kỹ thuật", kind: "EXPENSE" },
+      testDb,
+    );
+    expect((await testDb.categories.get(cat.id))?.name).toBe("Sách kỹ thuật");
+
+    const goal = await FinanceRepository.createGoal(
+      { module: "FINANCE", title: "Quỹ khẩn cấp", target_value: 10000000, current_value: 2000000 },
+      testDb,
+    );
+    const updatedGoal = await FinanceRepository.updateGoalProgress(goal.id, 10000000, testDb);
+    expect(updatedGoal.status).toBe("COMPLETED");
+
+    const exported = await SyncRepository.exportPayload("SYNC_FULL", testDb);
+    expect(exported.data.knowledge_notes?.some((n) => n.id === note.id)).toBe(true);
+    expect(exported.data.module_entries?.some((m) => m.id === entry.id)).toBe(true);
+  });
+});

@@ -1,0 +1,10 @@
+{
+  "name": "Personal OS v4.0 — Personal Command Center",
+  "short_name": "Personal OS",
+  "description": "Hệ điều hành cá nhân Local-First quản lý công việc, tài chính, học tập, sức khỏe và phê duyệt.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#4f46e5",
+  "lang": "vi"
+}

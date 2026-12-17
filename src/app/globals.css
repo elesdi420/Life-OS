@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+:root {
+  --bg: #eef2f9;
+  --tahoe-accent: #007aff;
+  --tahoe-accent-hover: #0062d6;
+  --tahoe-glass-bg: rgba(255, 255, 255, 0.72);
+  --tahoe-glass-strong: rgba(255, 255, 255, 0.86);
+  --tahoe-glass-sidebar: rgba(246, 249, 255, 0.72);
+  --tahoe-glass-border: rgba(255, 255, 255, 0.75);
+  --tahoe-hairline: rgba(15, 23, 42, 0.08);
+  --tahoe-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 30px -10px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --tahoe-popover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 24px 60px -12px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.08);
+  --text: #0f172a;
+  --text-muted: #526075;
+}
+
+.dark {
+  --bg: #070b14;
+  --tahoe-accent: #0a84ff;
+  --tahoe-accent-hover: #409cff;
+  --tahoe-glass-bg: rgba(22, 27, 42, 0.66);
+  --tahoe-glass-strong: rgba(26, 32, 48, 0.84);
+  --tahoe-glass-sidebar: rgba(17, 22, 36, 0.72);
+  --tahoe-glass-border: rgba(255, 255, 255, 0.11);
+  --tahoe-hairline: rgba(255, 255, 255, 0.09);
+  --tahoe-specular: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 32px -12px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --tahoe-popover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 28px 70px -10px rgba(0, 0, 0, 0.72), 0 2px 10px rgba(0, 0, 0, 0.45);
+  --text: #f8fafc;
+  --text-muted: #94a3b8;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--text);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    min-height: 100vh;
+    color: var(--text);
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(at 8% 6%, rgba(0, 122, 255, 0.16) 0px, transparent 48%),
+      radial-gradient(at 92% 10%, rgba(94, 92, 230, 0.15) 0px, transparent 46%),
+      radial-gradient(at 82% 88%, rgba(48, 176, 199, 0.14) 0px, transparent 50%),
+      radial-gradient(at 15% 86%, rgba(175, 82, 222, 0.1) 0px, transparent 45%);
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(at 10% 8%, rgba(10, 132, 255, 0.2) 0px, transparent 50%),
+      radial-gradient(at 88% 12%, rgba(94, 92, 230, 0.18) 0px, transparent 46%),
+      radial-gradient(at 80% 90%, rgba(48, 209, 88, 0.1) 0px, transparent 48%),
+      radial-gradient(at 16% 84%, rgba(191, 90, 242, 0.12) 0px, transparent 46%);
+  }
+
+  *:focus-visible {
+    outline: 2.5px solid var(--tahoe-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* macOS Tahoe Liquid Glass Surfaces */
+.tahoe-glass {
+  background: var(--tahoe-glass-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--tahoe-hairline);
+  box-shadow: var(--tahoe-specular);
+}
+
+.tahoe-glass-strong {
+  background: var(--tahoe-glass-strong);
+  backdrop-filter: blur(32px) saturate(190%);
+  -webkit-backdrop-filter: blur(32px) saturate(190%);
+  border: 1px solid var(--tahoe-hairline);
+  box-shadow: var(--tahoe-popover-shadow);
+}
+
+.tahoe-sidebar {
+  background: var(--tahoe-glass-sidebar);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--tahoe-hairline);
+  box-shadow: var(--tahoe-specular);
+}
+
+.tahoe-toolbar {
+  background: var(--tahoe-glass-bg);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid var(--tahoe-hairline);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 4px 20px -6px rgba(15, 23, 42, 0.08);
+}
+
+.dark .tahoe-toolbar {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 24px -6px rgba(0, 0, 0, 0.5);
+}
+
+.tahoe-segmented {
+  background: rgba(15, 23, 42, 0.055);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.dark .tahoe-segmented {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.tahoe-input {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.dark .tahoe-input {
+  background: rgba(15, 23, 42, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle macOS thin scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
