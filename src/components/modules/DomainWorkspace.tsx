@@ -170,6 +170,7 @@ export function DomainWorkspace({ module }: { module: DomainModuleKey }) {
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
 
   const [entryModalOpen, setEntryModalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<ModuleEntry | null>(null);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -194,19 +195,26 @@ export function DomainWorkspace({ module }: { module: DomainModuleKey }) {
       toast.error("Giá trị chỉ số phải là số hợp lệ.");
       return;
     }
+    const payload = {
+      module,
+      entry_type: String(fd.get("entry_type") ?? cfg.entryTypes[0]),
+      title: String(fd.get("title") ?? ""),
+      detail: String(fd.get("detail") ?? "").trim() || null,
+      entry_date: String(fd.get("entry_date") ?? todayKey),
+      metric_value: metricValue,
+      metric_unit: String(fd.get("metric_unit") ?? "").trim() || null,
+      status: String(fd.get("status") ?? "ACTIVE") as ModuleEntry["status"],
+      is_demo: editingEntry?.is_demo ?? false,
+    };
     try {
-      await ModuleEntryRepository.create({
-        module,
-        entry_type: String(fd.get("entry_type") ?? cfg.entryTypes[0]),
-        title: String(fd.get("title") ?? ""),
-        detail: String(fd.get("detail") ?? "").trim() || null,
-        entry_date: String(fd.get("entry_date") ?? todayKey),
-        metric_value: metricValue,
-        metric_unit: String(fd.get("metric_unit") ?? "").trim() || null,
-        status: String(fd.get("status") ?? "ACTIVE") as ModuleEntry["status"],
-        is_demo: false,
-      });
-      toast.success("Đã ghi nhận mục mới.");
+      if (editingEntry) {
+        await ModuleEntryRepository.update(editingEntry.id, payload);
+        toast.success("Đã cập nhật bản ghi.");
+      } else {
+        await ModuleEntryRepository.create(payload);
+        toast.success("Đã ghi nhận mục mới.");
+      }
+      setEditingEntry(null);
       setEntryModalOpen(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Không thể lưu bản ghi.");
@@ -356,6 +364,18 @@ export function DomainWorkspace({ module }: { module: DomainModuleKey }) {
                       {entry.detail && <p className="text-slate-600 dark:text-slate-400">{entry.detail}</p>}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7"
+                        onClick={() => {
+                          setEditingEntry(entry);
+                          setEntryModalOpen(true);
+                        }}
+                        aria-label="Sửa bản ghi"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </Button>
                       {entry.status !== "COMPLETED" && (
                         <Button
                           size="icon"
@@ -535,55 +555,78 @@ export function DomainWorkspace({ module }: { module: DomainModuleKey }) {
         </div>
       </div>
 
-      {/* Modal: New Module Entry */}
-      <Modal open={entryModalOpen} onClose={() => setEntryModalOpen(false)} title={`Ghi nhận mới — ${cfg.title}`}>
-        <form onSubmit={handleEntrySubmit} className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Loại mục</Label>
-              <Select name="entry_type" defaultValue={cfg.entryTypes[0]}>
-                {cfg.entryTypes.map((et) => (
-                  <option key={et} value={et}>{et}</option>
-                ))}
-              </Select>
+      {/* Modal: Create / Edit Module Entry */}
+      <Modal
+        open={entryModalOpen}
+        onClose={() => {
+          setEntryModalOpen(false);
+          setEditingEntry(null);
+        }}
+        title={editingEntry ? `Chỉnh sửa ghi nhận — ${cfg.title}` : `Ghi nhận mới — ${cfg.title}`}
+      >
+        {entryModalOpen && (
+          <form key={editingEntry?.id ?? "new"} onSubmit={handleEntrySubmit} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Loại mục</Label>
+                <Select name="entry_type" defaultValue={editingEntry?.entry_type ?? cfg.entryTypes[0]}>
+                  {cfg.entryTypes.map((et) => (
+                    <option key={et} value={et}>{et}</option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label>Ngày ghi nhận</Label>
+                <Input name="entry_date" type="date" defaultValue={editingEntry?.entry_date ?? todayKey} required />
+              </div>
             </div>
             <div>
-              <Label>Ngày ghi nhận</Label>
-              <Input name="entry_date" type="date" defaultValue={todayKey} required />
-            </div>
-          </div>
-          <div>
-            <Label>Tiêu đề *</Label>
-            <Input name="title" required />
-          </div>
-          <div>
-            <Label>Chi tiết</Label>
-            <Textarea name="detail" />
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <Label>{cfg.metricLabel}</Label>
-              <Input name="metric_value" type="number" step="any" placeholder="Tùy chọn" />
+              <Label>Tiêu đề *</Label>
+              <Input name="title" defaultValue={editingEntry?.title ?? ""} required />
             </div>
             <div>
-              <Label>Đơn vị</Label>
-              <Input name="metric_unit" defaultValue={cfg.defaultUnit} />
+              <Label>Chi tiết</Label>
+              <Textarea name="detail" defaultValue={editingEntry?.detail ?? ""} />
             </div>
-            <div>
-              <Label>Trạng thái</Label>
-              <Select name="status" defaultValue="ACTIVE">
-                <option value="ACTIVE">Đang hoạt động</option>
-                <option value="COMPLETED">Hoàn thành</option>
-                <option value="PAUSED">Tạm dừng</option>
-                <option value="CANCELLED">Đã hủy</option>
-              </Select>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <Label>{cfg.metricLabel}</Label>
+                <Input
+                  name="metric_value"
+                  type="number"
+                  step="any"
+                  defaultValue={editingEntry?.metric_value !== null && editingEntry?.metric_value !== undefined ? String(editingEntry.metric_value) : ""}
+                  placeholder="Tùy chọn"
+                />
+              </div>
+              <div>
+                <Label>Đơn vị</Label>
+                <Input name="metric_unit" defaultValue={editingEntry?.metric_unit ?? cfg.defaultUnit} />
+              </div>
+              <div>
+                <Label>Trạng thái</Label>
+                <Select name="status" defaultValue={editingEntry?.status ?? "ACTIVE"}>
+                  <option value="ACTIVE">Đang hoạt động</option>
+                  <option value="COMPLETED">Hoàn thành</option>
+                  <option value="PAUSED">Tạm dừng</option>
+                  <option value="CANCELLED">Đã hủy</option>
+                </Select>
+              </div>
             </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setEntryModalOpen(false)}>Hủy</Button>
-            <Button type="submit">Lưu ghi nhận</Button>
-          </div>
-        </form>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setEntryModalOpen(false);
+                  setEditingEntry(null);
+                }}
+              >
+                Hủy
+              </Button>
+              <Button type="submit">{editingEntry ? "Lưu thay đổi" : "Lưu ghi nhận"}</Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       {/* Modal: New Module Goal */}

@@ -36,6 +36,7 @@ import {
   useApprovals,
   useTaskDependencies,
   useTasks,
+  useUserProfile,
 } from "@/hooks/usePersonalOS";
 import {
   Badge,
@@ -76,11 +77,18 @@ export function TaskFormModal(props: {
   onClose: () => void;
   task?: Task | null;
   defaultModule?: TaskModule;
+  defaultPriority?: TaskPriority;
   defaultImportance?: ImportanceLevel;
   defaultUrgency?: UrgencyLevel;
   defaultStatus?: TaskStatus;
 }) {
   const { open, onClose, task } = props;
+  const profile = useUserProfile();
+  const effectiveModule =
+    props.defaultModule ?? profile?.preferences.default_task_module ?? "COMMAND";
+  const effectivePriority =
+    props.defaultPriority ?? profile?.preferences.default_task_priority ?? "P2";
+
   return (
     <Modal
       open={open}
@@ -91,8 +99,10 @@ export function TaskFormModal(props: {
     >
       {open && (
         <TaskFormInner
-          key={`${task?.id ?? "new"}-${task?.revision ?? 0}-${props.defaultImportance ?? ""}-${props.defaultUrgency ?? ""}-${props.defaultStatus ?? ""}`}
+          key={`${task?.id ?? "new"}-${task?.revision ?? 0}-${effectiveModule}-${effectivePriority}-${props.defaultImportance ?? ""}-${props.defaultUrgency ?? ""}-${props.defaultStatus ?? ""}`}
           {...props}
+          defaultModule={effectiveModule}
+          defaultPriority={effectivePriority}
         />
       )}
     </Modal>
@@ -103,6 +113,7 @@ function TaskFormInner({
   onClose,
   task,
   defaultModule = "COMMAND",
+  defaultPriority = "P2",
   defaultImportance = "HIGH",
   defaultUrgency = "LOW",
   defaultStatus = "NEW",
@@ -111,6 +122,7 @@ function TaskFormInner({
   onClose: () => void;
   task?: Task | null;
   defaultModule?: TaskModule;
+  defaultPriority?: TaskPriority;
   defaultImportance?: ImportanceLevel;
   defaultUrgency?: UrgencyLevel;
   defaultStatus?: TaskStatus;
@@ -161,7 +173,7 @@ function TaskFormInner({
           module: defaultModule,
           scope: "PERSONAL",
           status: defaultStatus,
-          priority: "P2",
+          priority: defaultPriority,
           importance: defaultImportance,
           urgency: defaultUrgency,
           assigned_agent_id: "",

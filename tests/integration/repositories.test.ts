@@ -407,4 +407,161 @@ describe("Repository Integration Tests (Dexie + Business Rules)", () => {
     expect(exported.data.knowledge_notes?.some((n) => n.id === note.id)).toBe(true);
     expect(exported.data.module_entries?.some((m) => m.id === entry.id)).toBe(true);
   });
+
+  it("Audit Hardening: validates TaskRepository.update, logs dependency removal, blocks Inbox double-conversion, guards archived accounts, validates debt VND, and persists ModuleEntry.update", async () => {
+    // 1. TaskRepository.update sanitization + Zod validation + Dependency is_demo & audit log
+    const tParent = await TaskRepository.create(
+      { title: "Nhiệm vụ gốc", module: "COMMAND", is_demo: true },
+      testDb,
+    );
+    const tBlocker = await TaskRepository.create(
+      { title: "Nhiệm vụ phụ thuộc", module: "COMMAND" },
+      testDb,
+    );
+
+    const updatedTask = await TaskRepository.update(
+      tParent.id,
+      { next_action: "Kiểm tra\u0007 bước tiếp theo", estimated_minutes: 45 },
+      testDb,
+    );
+    expect(updatedTask.next_action).toBe("Kiểm tra bước tiếp theo");
+    expect(updatedTask.estimated_minutes).toBe(45);
+
+    await expect(
+      TaskRepository.update(tParent.id, { estimated_minutes: -15 }, testDb),
+    ).rejects.toThrow();
+
+    const dep = await TaskRepository.addDependency(tParent.id, tBlocker.id, "BLOCKS", testDb);
+    expect(dep.is_demo).toBe(true);
+
+    await TaskRepository.removeDependency(dep.id, testDb);
+    expect(await testDb.task_dependencies.get(dep.id)).toBeUndefined();
+    const allLogsAfterDep = await testDb.audit_logs.toArray();
+    expect(allLogsAfterDep.some((l) => l.action === "TASK_DEPENDENCY_REMOVE" && l.entity_id === dep.id)).toBe(true);
+
+    // 2. InboxRepository.convertToTask rejects double-conversion
+    const inboxItem = await InboxRepository.create(
+      { title: "Ý tưởng cần chuyển đổi", source_type: "IDEA" },
+      testDb,
+    );
+    const convertedTask = await InboxRepository.convertToTask(
+      inboxItem.id,
+      { module: "PROJECTS", priority: "P1" },
+      testDb,
+    );
+    expect(convertedTask.module).toBe("PROJECTS");
+    await expect(
+      InboxRepository.convertToTask(inboxItem.id, { module: "PROJECTS", priority: "P1" }, testDb),
+    ).rejects.toThrow();
+
+    // 3. FinanceRepository.updateTransaction archived-account guard + updateDebtStatus integer VND check
+    const accActive = await FinanceRepository.createAccount(
+      { name: "Ví chính", account_type: "BANK", opening_balance: 5000000 },
+      testDb,
+    );
+    const accArchived = await FinanceRepository.createAccount(
+      { name: "Ví cũ", account_type: "CASH", opening_balance: 2000000 },
+      testDb,
+    );
+    const txOnOld = await FinanceRepository.createTransaction(
+      {
+        account_id: accArchived.id,
+        transaction_type: "EXPENSE",
+        amount: 100000,
+        status: "CONFIRMED",
+        transaction_date: "2026-12-16",
+        description: "Chi tiêu ví cũ",
+      },
+      testDb,
+    );
+    const txOnActive = await FinanceRepository.createTransaction(
+      {
+        account_id: accActive.id,
+        transaction_type: "EXPENSE",
+        amount: 50000,
+        status: "CONFIRMED",
+        transaction_date: "2026-12-16",
+        description: "Chi tiêu ví chính",
+      },
+      testDb,
+    );
+    await FinanceRepository.archiveAccount(accArchived.id, testDb);
+
+    // Keeping unchanged archived account succeeds
+    const editedOldTx = await FinanceRepository.updateTransaction(
+      txOnOld.id,
+      {
+        account_id: accArchived.id,
+        destination_account_id: null,
+        transaction_type: "EXPENSE",
+        amount: 150000,
+        category_id: null,
+        status: "CONFIRMED",
+        verification_status: "USER_REPORTED",
+        transaction_date: "2026-12-16",
+        description: "Cập nhật giao dịch ví cũ",
+      },
+      testDb,
+    );
+    expect(editedOldTx.amount).toBe(150000);
+
+    // Switching another transaction into an archived account fails
+    await expect(
+      FinanceRepository.updateTransaction(
+        txOnActive.id,
+        {
+          account_id: accArchived.id,
+          destination_account_id: null,
+          transaction_type: "EXPENSE",
+          amount: 50000,
+          category_id: null,
+          status: "CONFIRMED",
+          verification_status: "USER_REPORTED",
+          transaction_date: "2026-12-16",
+          description: "Đổi sang ví đã lưu trữ",
+        },
+        testDb,
+      ),
+    ).rejects.toThrow();
+
+    const debt = await FinanceRepository.createDebt(
+      { creditor: "Ngân hàng A", outstanding_amount: 5000000, installment_amount: 1000000 },
+      testDb,
+    );
+    await expect(FinanceRepository.updateDebtStatus(debt.id, "ACTIVE", -500, testDb)).rejects.toThrow();
+    await expect(FinanceRepository.updateDebtStatus(debt.id, "ACTIVE", 12.5, testDb)).rejects.toThrow();
+    const updatedDebt = await FinanceRepository.updateDebtStatus(debt.id, "ACTIVE", 4000000, testDb);
+    expect(updatedDebt.outstanding_amount).toBe(4000000);
+
+    // 4. ModuleEntryRepository.update persists edits + audit log
+    const modEntry = await ModuleEntryRepository.create(
+      {
+        module: "CAREER",
+        entry_type: "Khách hàng",
+        title: "Liên hệ khách hàng B",
+        entry_date: "2026-12-16",
+        metric_value: 1,
+        metric_unit: "lần",
+      },
+      testDb,
+    );
+    const updatedMod = await ModuleEntryRepository.update(
+      modEntry.id,
+      {
+        module: "CAREER",
+        entry_type: "Khách hàng",
+        title: "Chốt demo khách hàng B",
+        detail: "Đã gửi tài liệu bảo mật",
+        entry_date: "2026-12-17",
+        metric_value: 2,
+        metric_unit: "buổi",
+        status: "COMPLETED",
+      },
+      testDb,
+    );
+    expect(updatedMod.title).toBe("Chốt demo khách hàng B");
+    expect(updatedMod.status).toBe("COMPLETED");
+    const modLogs = await testDb.audit_logs.toArray();
+    expect(modLogs.some((l) => l.action === "MODULE_ENTRY_UPDATE" && l.entity_id === modEntry.id)).toBe(true);
+  });
 });

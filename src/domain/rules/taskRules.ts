@@ -140,12 +140,14 @@ export function generateDisplayId(
   const prefix = MODULE_META[module].prefix;
   const compactDate = dateKey.replace(/-/g, "");
   const base = `${prefix}-${compactDate}-`;
-  const existingSet = new Set(existingDisplayIds);
+  const existingSet = new Set(
+    Array.from(existingDisplayIds, (id) => id.trim().toUpperCase()),
+  );
 
   let seq = 1;
   while (seq < 10000) {
     const candidate = `${base}${String(seq).padStart(3, "0")}`;
-    if (!existingSet.has(candidate)) {
+    if (!existingSet.has(candidate.toUpperCase())) {
       return candidate;
     }
     seq += 1;
@@ -232,7 +234,7 @@ export function validateTaskTransitionToDone(
       );
     } else if (
       matchingApproval.target_entity !== "TASK" ||
-      (matchingApproval.target_id && matchingApproval.target_id !== task.id)
+      matchingApproval.target_id !== task.id
     ) {
       reasons.push(
         "Phê duyệt được gắn không khớp phạm vi đối tượng của công việc này (BR-024).",
@@ -402,4 +404,17 @@ export function calculateTaskMetrics(
     overdueTasks: overdue,
     dueTodayTasks: dueToday,
   };
+}
+
+export function countTasksCompletedInRange(
+  tasks: Task[],
+  periodStart: string,
+  periodEnd: string,
+  timezone: string = DEFAULT_TIMEZONE,
+): number {
+  return tasks.filter((t) => {
+    if (!isTaskActive(t) || t.status !== "DONE" || !t.completed_at) return false;
+    const key = normalizeToDateKey(t.completed_at, timezone);
+    return key >= periodStart && key <= periodEnd;
+  }).length;
 }

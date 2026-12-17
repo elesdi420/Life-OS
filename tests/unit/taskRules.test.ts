@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertUniqueDisplayId,
   calculateTaskMetrics,
+  countTasksCompletedInRange,
   deriveQuadrant,
   generateDisplayId,
   isTaskOverdue,
@@ -64,6 +65,10 @@ describe("Task Domain Rules (BR-001..BR-024)", () => {
 
     const id2 = generateDisplayId("FINANCE", [id1], "2026-12-16");
     expect(id2).toBe("FIN-20261216-002");
+
+    // Case-insensitive existing display IDs are normalized (never collides with lowercase IDs)
+    const id3 = generateDisplayId("FINANCE", ["fin-20261216-001", "Fin-20261216-002"], "2026-12-16");
+    expect(id3).toBe("FIN-20261216-003");
 
     expect(() =>
       assertUniqueDisplayId("fin-20261216-001", [
@@ -128,6 +133,21 @@ describe("Task Domain Rules (BR-001..BR-024)", () => {
     };
     expect(validateTaskTransitionToDone(task, [wrongTargetApproval]).valid).toBe(false);
 
+    // Untargeted (null target_id) or wrong-entity approval must also fail (BR-024)
+    const untargetedApproval: Approval = {
+      ...pendingApproval,
+      status: "APPROVED",
+      target_id: null,
+    };
+    expect(validateTaskTransitionToDone(task, [untargetedApproval]).valid).toBe(false);
+
+    const wrongEntityApproval: Approval = {
+      ...pendingApproval,
+      status: "APPROVED",
+      target_entity: "FINANCE_PLAN",
+    };
+    expect(validateTaskTransitionToDone(task, [wrongEntityApproval]).valid).toBe(false);
+
     // Valid APPROVED approval matching target succeeds
     const validApproval: Approval = {
       ...pendingApproval,
@@ -177,5 +197,39 @@ describe("Task Domain Rules (BR-001..BR-024)", () => {
     const suggestions = suggestDailyFocusTasks([tLow, tToday, tOverdue], "2026-12-16");
     expect(suggestions.map((s) => s.task.id)).toEqual(["1", "2", "3"]);
     expect(suggestions[0]?.reasons).toContain("Quá hạn");
+  });
+
+  it("FR-008 / BR-019: countTasksCompletedInRange respects timezone boundaries and excludes archived/non-DONE tasks", () => {
+    const insideUtcBoundary = makeTask({
+      id: "in-1",
+      status: "DONE",
+      // 2026-12-14 00:30 in Asia/Ho_Chi_Minh (+07:00)
+      completed_at: "2026-12-13T17:30:00.000Z",
+    });
+    const beforeRange = makeTask({
+      id: "out-1",
+      status: "DONE",
+      // 2026-12-13 23:59 in Asia/Ho_Chi_Minh (+07:00)
+      completed_at: "2026-12-13T16:59:59.000Z",
+    });
+    const archivedDone = makeTask({
+      id: "arch-1",
+      status: "DONE",
+      completed_at: "2026-12-16T05:00:00.000Z",
+      archived_at: "2026-12-16T06:00:00.000Z",
+    });
+    const reopenedTask = makeTask({
+      id: "open-1",
+      status: "IN_PROGRESS",
+      completed_at: "2026-12-16T05:00:00.000Z",
+    });
+
+    const count = countTasksCompletedInRange(
+      [insideUtcBoundary, beforeRange, archivedDone, reopenedTask],
+      "2026-12-14",
+      "2026-12-20",
+      "Asia/Ho_Chi_Minh",
+    );
+    expect(count).toBe(1);
   });
 });

@@ -36,6 +36,7 @@ import {
   inboxCreateSchema,
   knowledgeNoteCreateSchema,
   moduleEntryCreateSchema,
+  nonNegativeVndIntegerSchema,
   PROTOCOL_VERSION,
   SCHEMA_VERSION,
   taskCreateSchema,
@@ -364,21 +365,70 @@ export const TaskRepository = {
     }
 
     const nowIso = new Date().toISOString();
-    const candidate: Task = {
+    const sanitizeOpt = (v: string | null | undefined) =>
+      v && v.trim() ? sanitizePlainText(v.trim()) : null;
+
+    const merged = {
       ...existing,
       ...patch,
       id: existing.id, // BR-001 immutable
-      title: patch.title !== undefined ? sanitizePlainText(patch.title) : existing.title,
+      title:
+        patch.title !== undefined
+          ? sanitizePlainText(patch.title.trim())
+          : existing.title,
       description:
         patch.description !== undefined
-          ? patch.description
-            ? sanitizePlainText(patch.description)
-            : null
+          ? sanitizeOpt(patch.description)
           : existing.description,
-      due_at: patch.due_at !== undefined ? (patch.due_at || null) : existing.due_at,
+      due_at:
+        patch.due_at !== undefined ? patch.due_at || null : existing.due_at,
+      next_action:
+        patch.next_action !== undefined
+          ? sanitizeOpt(patch.next_action)
+          : existing.next_action,
+      completion_criteria:
+        patch.completion_criteria !== undefined
+          ? sanitizeOpt(patch.completion_criteria)
+          : existing.completion_criteria,
+      evidence:
+        patch.evidence !== undefined
+          ? sanitizeOpt(patch.evidence)
+          : existing.evidence,
+      source_reference:
+        patch.source_reference !== undefined
+          ? sanitizeOpt(patch.source_reference)
+          : existing.source_reference,
       updated_at: nowIso,
       revision: existing.revision + 1,
     };
+
+    // Enforce full schema validation on updates (BR-001..BR-005 / boundary validation)
+    taskCreateSchema.parse({
+      display_id: merged.display_id,
+      title: merged.title,
+      description: merged.description,
+      module: merged.module,
+      scope: merged.scope,
+      status: merged.status,
+      priority: merged.priority,
+      importance: merged.importance,
+      urgency: merged.urgency,
+      owner_id: merged.owner_id,
+      assigned_agent_id: merged.assigned_agent_id,
+      due_at: merged.due_at,
+      estimated_minutes: merged.estimated_minutes,
+      next_action: merged.next_action,
+      completion_criteria: merged.completion_criteria,
+      evidence: merged.evidence,
+      source_id: merged.source_id,
+      source_reference: merged.source_reference,
+      verification_status: merged.verification_status,
+      requires_approval: merged.requires_approval,
+      approval_id: merged.approval_id,
+      is_demo: merged.is_demo,
+    });
+
+    const candidate: Task = merged;
 
     if (candidate.status === "DONE" && existing.status !== "DONE") {
       const approvals = await database.approvals.toArray();
@@ -527,12 +577,13 @@ export const TaskRepository = {
     if (existing.some((d) => d.depends_on_task_id === dependsOnTaskId)) {
       throw new Error("Phụ thuộc này đã tồn tại.");
     }
+    const parentTask = await database.tasks.get(taskId);
     const dep: TaskDependency = {
       id: createUuid(),
       task_id: taskId,
       depends_on_task_id: dependsOnTaskId,
       dependency_type: dependencyType,
-      is_demo: false,
+      is_demo: parentTask?.is_demo ?? false,
     };
     await database.transaction(
       "rw",
@@ -556,7 +607,23 @@ export const TaskRepository = {
     dependencyId: string,
     database: PersonalOSDatabase = db,
   ): Promise<void> {
-    await database.task_dependencies.delete(dependencyId);
+    const existing = await database.task_dependencies.get(dependencyId);
+    if (!existing) return;
+    await database.transaction(
+      "rw",
+      database.task_dependencies,
+      database.audit_logs,
+      async () => {
+        await database.task_dependencies.delete(dependencyId);
+        await appendAudit(database, {
+          action: "TASK_DEPENDENCY_REMOVE",
+          entity_type: "TASK_DEPENDENCY",
+          entity_id: dependencyId,
+          previous_value: existing,
+          detail: `Gỡ liên kết phụ thuộc (${existing.dependency_type}).`,
+        });
+      },
+    );
   },
 };
 
@@ -752,37 +819,79 @@ export const InboxRepository = {
     },
     database: PersonalOSDatabase = db,
   ): Promise<Task> {
-    const item = await database.inbox_items.get(inboxId);
-    if (!item) throw new Error("Không tìm thấy mục Inbox.");
-
-    if (!options.allowDuplicate) {
-      const dupes = await this.findPotentialDuplicates(item, database);
-      if (dupes.length > 0) {
-        throw new Error(
-          `Phát hiện công việc tương tự (${dupes[0]?.display_id}: ${dupes[0]?.title}). Hãy liên kết với công việc có sẵn hoặc xác nhận tạo mới.`,
-        );
-      }
-    }
-
-    const createdTask = await TaskRepository.create(
-      {
-        title: item.title,
-        description: item.content,
-        module: options.module,
-        priority: options.priority,
-        due_at: options.due_at ?? null,
-        source_reference: item.source_reference,
-        is_demo: item.is_demo,
-      },
-      database,
-    );
-
-    const nowIso = new Date().toISOString();
-    await database.transaction(
+    return database.transaction(
       "rw",
-      database.inbox_items,
-      database.audit_logs,
+      [database.inbox_items, database.tasks, database.user_profiles, database.audit_logs],
       async () => {
+        const item = await database.inbox_items.get(inboxId);
+        if (!item) throw new Error("Không tìm thấy mục Inbox.");
+        if (item.status === "CONVERTED" || item.status === "LINKED") {
+          throw new Error("Mục Inbox này đã được chuyển đổi hoặc liên kết trước đó.");
+        }
+
+        if (!options.allowDuplicate) {
+          const dupes = await this.findPotentialDuplicates(item, database);
+          if (dupes.length > 0) {
+            throw new Error(
+              `Phát hiện công việc tương tự (${dupes[0]?.display_id}: ${dupes[0]?.title}). Hãy liên kết với công việc có sẵn hoặc xác nhận tạo mới.`,
+            );
+          }
+        }
+
+        const profile = await database.user_profiles.get(DEFAULT_OWNER_ID);
+        const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
+        const todayKey = getDateKeyInTimezone(new Date(), timezone);
+        const existingTasks = await database.tasks.toArray();
+        const displayId = generateDisplayId(
+          options.module,
+          existingTasks.map((t) => t.display_id),
+          todayKey,
+        );
+        const nowIso = new Date().toISOString();
+
+        const parsed = taskCreateSchema.parse({
+          display_id: displayId,
+          title: item.title,
+          description: item.content,
+          module: options.module,
+          priority: options.priority,
+          due_at: options.due_at ?? null,
+          source_reference: item.source_reference,
+          is_demo: item.is_demo,
+        });
+
+        const createdTask: Task = {
+          id: createUuid(),
+          display_id: displayId,
+          title: sanitizePlainText(parsed.title),
+          description: parsed.description ? sanitizePlainText(parsed.description) : null,
+          module: parsed.module,
+          scope: parsed.scope,
+          status: parsed.status,
+          priority: parsed.priority,
+          importance: parsed.importance,
+          urgency: parsed.urgency,
+          owner_id: parsed.owner_id,
+          assigned_agent_id: null,
+          due_at: parsed.due_at ?? null,
+          estimated_minutes: null,
+          next_action: null,
+          completion_criteria: null,
+          evidence: null,
+          source_id: null,
+          source_reference: parsed.source_reference ? sanitizePlainText(parsed.source_reference) : null,
+          verification_status: parsed.verification_status,
+          requires_approval: false,
+          approval_id: null,
+          created_at: nowIso,
+          updated_at: nowIso,
+          completed_at: null,
+          archived_at: null,
+          revision: 1,
+          is_demo: parsed.is_demo,
+        };
+
+        await database.tasks.add(createdTask);
         await database.inbox_items.put({
           ...item,
           status: "CONVERTED",
@@ -796,10 +905,10 @@ export const InboxRepository = {
           new_value: { linked_task_id: createdTask.id, display_id: createdTask.display_id },
           detail: `Chuyển mục Inbox "${item.title}" thành công việc ${createdTask.display_id}.`,
         });
+
+        return createdTask;
       },
     );
-
-    return createdTask;
   },
 
   async linkToTask(
@@ -1147,15 +1256,16 @@ export const FinanceRepository = {
   ): Promise<Debt> {
     const existing = await database.debts.get(debtId);
     if (!existing) throw new Error("Không tìm thấy khoản nợ.");
+    const validatedOutstanding =
+      outstandingAmount !== undefined
+        ? nonNegativeVndIntegerSchema.parse(outstandingAmount)
+        : status === "PAID"
+          ? 0
+          : existing.outstanding_amount;
     const updated: Debt = {
       ...existing,
       status,
-      outstanding_amount:
-        outstandingAmount !== undefined
-          ? outstandingAmount
-          : status === "PAID"
-            ? 0
-            : existing.outstanding_amount,
+      outstanding_amount: validatedOutstanding,
       updated_at: new Date().toISOString(),
     };
     await database.transaction("rw", database.debts, database.audit_logs, async () => {
@@ -1268,6 +1378,27 @@ export const FinanceRepository = {
     const existing = await database.transactions.get(txId);
     if (!existing) throw new Error("Không tìm thấy giao dịch.");
     const parsed = transactionCreateSchema.parse(rawInput);
+
+    const sourceAccount = await database.accounts.get(parsed.account_id);
+    if (
+      !sourceAccount ||
+      (sourceAccount.archived_at !== null && parsed.account_id !== existing.account_id)
+    ) {
+      throw new Error("Tài khoản nguồn không tồn tại hoặc đã lưu trữ.");
+    }
+    if (parsed.transaction_type === "TRANSFER") {
+      const destAccount = parsed.destination_account_id
+        ? await database.accounts.get(parsed.destination_account_id)
+        : undefined;
+      if (
+        !destAccount ||
+        (destAccount.archived_at !== null &&
+          parsed.destination_account_id !== existing.destination_account_id)
+      ) {
+        throw new Error("Tài khoản đích không tồn tại hoặc đã lưu trữ.");
+      }
+    }
+
     const updated: Transaction = {
       ...existing,
       account_id: parsed.account_id,
@@ -1751,6 +1882,42 @@ export const ModuleEntryRepository = {
       });
     });
     return entry;
+  },
+
+  async update(
+    id: string,
+    rawInput: unknown,
+    database: PersonalOSDatabase = db,
+  ): Promise<ModuleEntry> {
+    const existing = await database.module_entries.get(id);
+    if (!existing) throw new Error("Không tìm thấy bản ghi.");
+    const parsed = moduleEntryCreateSchema.parse({
+      module: existing.module,
+      ...(rawInput as Record<string, unknown>),
+    });
+    const updated: ModuleEntry = {
+      ...existing,
+      entry_type: sanitizePlainText(parsed.entry_type),
+      title: sanitizePlainText(parsed.title),
+      detail: parsed.detail ? sanitizePlainText(parsed.detail) : null,
+      entry_date: parsed.entry_date,
+      metric_value: parsed.metric_value ?? null,
+      metric_unit: parsed.metric_unit ? sanitizePlainText(parsed.metric_unit) : null,
+      status: parsed.status,
+      updated_at: new Date().toISOString(),
+    };
+    await database.transaction("rw", database.module_entries, database.audit_logs, async () => {
+      await database.module_entries.put(updated);
+      await appendAudit(database, {
+        action: "MODULE_ENTRY_UPDATE",
+        entity_type: existing.module,
+        entity_id: id,
+        previous_value: { title: existing.title, metric_value: existing.metric_value, status: existing.status },
+        new_value: { title: updated.title, metric_value: updated.metric_value, status: updated.status },
+        detail: `[${existing.module}] Cập nhật mục "${updated.title}".`,
+      });
+    });
+    return updated;
   },
 
   async updateStatus(

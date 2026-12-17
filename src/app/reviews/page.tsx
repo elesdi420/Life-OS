@@ -5,7 +5,10 @@ import { CalendarCheck, CheckCircle2, Edit3, FileText, Save } from "lucide-react
 import { toast } from "sonner";
 import type { WeeklyReview } from "@/domain/entities/types";
 import { calculateFinanceSummary } from "@/domain/rules/financeRules";
-import { calculateTaskMetrics } from "@/domain/rules/taskRules";
+import {
+  calculateTaskMetrics,
+  countTasksCompletedInRange,
+} from "@/domain/rules/taskRules";
 import { WeeklyReviewRepository } from "@/lib/repositories";
 import {
   useFinanceData,
@@ -76,6 +79,10 @@ export default function WeeklyReviewPage() {
   const taskMetrics = useMemo(
     () => calculateTaskMetrics(tasks, todayKey, timezone),
     [tasks, todayKey, timezone],
+  );
+  const doneInWeekCount = useMemo(
+    () => countTasksCompletedInRange(tasks, weekStart, weekEnd, timezone),
+    [tasks, weekStart, weekEnd, timezone],
   );
 
   // Auto-derive logged Health OS stats in the selected week (never mutates manual input)
@@ -227,9 +234,9 @@ export default function WeeklyReviewPage() {
               </p>
             </div>
             <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-              <span className="text-slate-500">Xong / Mở / Quá hạn</span>
+              <span className="text-slate-500">Xong tuần / Mở / Quá hạn</span>
               <p className="mt-1 font-bold tabular-nums">
-                {taskMetrics.doneCount} / {taskMetrics.openCount} / {taskMetrics.overdueCount}
+                {doneInWeekCount} / {taskMetrics.openCount} / {taskMetrics.overdueCount}
               </p>
             </div>
             <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">

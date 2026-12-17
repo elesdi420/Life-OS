@@ -1,5 +1,9 @@
 # Changelog
 
+## [4.2.1] — 2026-12-17
+### Fixed
+- **Repository & Domain Invariant Hardening:** Added `TaskRepository.update` input sanitization and Zod schema validation, atomic `InboxRepository.convertToTask` transaction locking against double-conversion, `TaskRepository.removeDependency` audit logging + inherited `is_demo` on `addDependency`, strict `target_id` binding in `validateTaskTransitionToDone` (`BR-024`), case-insensitive `generateDisplayId` deduplication, active-account validation on `FinanceRepository.updateTransaction` (preserving already-archived account history in the UI), integer VND validation in `FinanceRepository.updateDebtStatus`, `WeeklyReview` week-scoped task completion (`countTasksCompletedInRange`), User Preferences default module/priority wiring in `TaskFormModal` & inline quick-create, and full `ModuleEntryRepository.update` CRUD editing in `DomainWorkspace`.
+
 ## [4.2.0] — 2026-12-16
 ### Added
 - **macOS Tahoe Liquid Glass UI Kit** applied across all 22 pages: ambient mesh backdrop, floating translucent glass sidebar with macOS traffic lights, frosted unified toolbar with Spotlight search pill (`⌘K` / `/`), concentric glass cards/modals/drawers, Tahoe segmented controls, and Apple Tahoe semantic tints (Light & Dark).

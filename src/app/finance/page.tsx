@@ -1089,6 +1089,12 @@ export default function FinancePage() {
                   {activeAccounts.map((a) => (
                     <option key={a.id} value={a.id}>{a.name}</option>
                   ))}
+                  {modal.editing &&
+                    !activeAccounts.some((a) => a.id === modal.editing!.account_id) && (
+                      <option value={modal.editing.account_id}>
+                        {accountNameMap.get(modal.editing.account_id) ?? "Tài khoản"} (Đã lưu trữ)
+                      </option>
+                    )}
                 </Select>
               </div>
 
@@ -1105,6 +1111,12 @@ export default function FinancePage() {
                     {activeAccounts.map((a) => (
                       <option key={a.id} value={a.id}>{a.name}</option>
                     ))}
+                    {modal.editing?.destination_account_id &&
+                      !activeAccounts.some((a) => a.id === modal.editing!.destination_account_id) && (
+                        <option value={modal.editing.destination_account_id}>
+                          {accountNameMap.get(modal.editing.destination_account_id) ?? "Tài khoản"} (Đã lưu trữ)
+                        </option>
+                      )}
                   </Select>
                 </div>
               ) : (

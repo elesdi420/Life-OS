@@ -87,7 +87,10 @@ function TasksContent() {
   // Jira Multi-select Bulk Actions & Inline Quick-Create
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [inlineTitle, setInlineTitle] = useState("");
-  const [inlineModule, setInlineModule] = useState<TaskModule>("COMMAND");
+  const [inlineModuleOverride, setInlineModuleOverride] = useState<TaskModule | null>(null);
+  const effectiveInlineModule =
+    inlineModuleOverride ?? profile?.preferences.default_task_module ?? "COMMAND";
+  const defaultPriority = profile?.preferences.default_task_priority ?? "P2";
 
   // Modals & Jira Slide-Over Drawer
   const [modalOpen, setModalOpen] = useState(false);
@@ -187,8 +190,8 @@ function TasksContent() {
     try {
       const created = await TaskRepository.create({
         title,
-        module: moduleFilter !== "ALL" ? (moduleFilter as TaskModule) : inlineModule,
-        priority: "P2",
+        module: moduleFilter !== "ALL" ? (moduleFilter as TaskModule) : effectiveInlineModule,
+        priority: defaultPriority,
       });
       setInlineTitle("");
       toast.success(`Đã tạo nhanh ${created.display_id}: ${created.title}`);
@@ -653,8 +656,8 @@ function TasksContent() {
               {moduleFilter === "ALL" && (
                 <Select
                   aria-label="Phân hệ tạo nhanh"
-                  value={inlineModule}
-                  onChange={(e) => setInlineModule(e.target.value as TaskModule)}
+                  value={effectiveInlineModule}
+                  onChange={(e) => setInlineModuleOverride(e.target.value as TaskModule)}
                   className="w-36 h-8 text-xs"
                 >
                   {(Object.keys(MODULE_META) as TaskModule[]).map((m) => (
