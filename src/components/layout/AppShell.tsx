@@ -22,7 +22,6 @@ import {
   ShieldCheck,
   FileBarChart,
   Activity,
-  Plug,
   Settings,
   Database,
   Menu,
@@ -135,6 +134,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const showLifeModules = Boolean(profile?.preferences.enable_life_modules);
+
   const navGroups: NavGroup[] = [
     {
       section: "COMMAND",
@@ -149,21 +150,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ],
     },
     {
-      section: "PERSONAL",
+      section: "FINANCE & PROJECTS",
       items: [
         { label: "Tài chính", href: "/finance", icon: Wallet },
-        { label: "Sự nghiệp", href: "/career", icon: Briefcase },
-        { label: "Học tập", href: "/learning", icon: BookOpen },
-        { label: "Sức khỏe", href: "/health", icon: HeartPulse },
-        { label: "Cuộc sống", href: "/life", icon: Compass },
-      ],
-    },
-    {
-      section: "PROJECTS",
-      items: [
         { label: tr(locale, "Không gian Dự án", "Projects Hub"), href: "/projects", icon: FolderKanban },
       ],
     },
+    ...(showLifeModules
+      ? [
+          {
+            section: "LIFE MODULES",
+            items: [
+              { label: "Sự nghiệp", href: "/career", icon: Briefcase },
+              { label: "Học tập", href: "/learning", icon: BookOpen },
+              { label: "Sức khỏe", href: "/health", icon: HeartPulse },
+              { label: "Cuộc sống", href: "/life", icon: Compass },
+            ],
+          },
+        ]
+      : []),
     {
       section: "INTELLIGENCE",
       items: [
@@ -177,7 +182,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       section: "SYSTEM",
       items: [
         { label: "Nhật ký hoạt động", href: "/activity", icon: Activity },
-        { label: "Tích hợp", href: "/integrations", icon: Plug },
         { label: "Quản lý dữ liệu", href: "/data", icon: Database },
         { label: tr(locale, "Gói Pro & Bảng giá", "Plans & Pro"), href: "/pricing", icon: Crown },
         { label: "Cài đặt", href: "/settings", icon: Settings },

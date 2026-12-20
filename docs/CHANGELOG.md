@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.1] — 2026-12-20
+### Simplified & Refined (Group A Cleanup — `BL-002`, `BL-005`)
+- **Streamlined Sidebar & Optional Life Modules:** Hid `/career`, `/learning`, `/health`, `/life` from the main sidebar and Command Palette by default (`preferences.enable_life_modules`, auto-enabled only for `LIFE_RESET` persona and toggleable anytime in `/settings`).
+- **Recurring Subscriptions inside Finance (`/finance`):** Added a dedicated *Đăng ký định kỳ (Subscriptions)* tab inside Finance Tracker with monthly burn calculation, full CRUD modal, and 1-click active/cancel toggling backed by `ModuleEntryRepository`.
+- **Consolidated Integrations into Settings (`/settings#integrations`):** Removed `/integrations` from the sidebar, added a clean redirect at `/integrations`, and embedded a compact System Integrations status card in `/settings`.
+- **Removed Lemon Squeezy References:** Replaced all `LemonSqueezy` mentions across Landing (`/`), Pricing (`/pricing`), Integrations/Settings, and Supabase schema (`0001_initial_schema.sql`) with **Polar.sh / Paddle**.
+
 ## [4.3.0] — 2026-12-17
 ### Added — Commercial SaaS Foundation (Stage 1)
 - **Public SaaS Landing Page (`/`) & Plans View (`/pricing`):** macOS Tahoe Liquid Glass landing page with live EN/VI toggle, Light/Dark theme switcher, architecture trust matrix, and Freemium Free Local-First vs Pro Cloud pricing preview.

@@ -115,7 +115,7 @@ const DOMAIN_CONFIG: Record<
   },
   LIFE: {
     title: "Cuộc sống — Life OS",
-    subtitle: "Quản lý gói đăng ký định kỳ (VD: Canva), việc hành chính cá nhân và thói quen di chuyển.",
+    subtitle: "Quản lý hành chính cá nhân & thói quen di chuyển (Chi phí đăng ký định kỳ đã được gộp đồng bộ trong Tài chính / Subscriptions).",
     entryTypes: ["Đăng ký định kỳ", "Hành chính cá nhân", "Thói quen / Di chuyển"],
     defaultUnit: "VND/tháng",
     metricLabel: "Chi phí ước tính (VND)",

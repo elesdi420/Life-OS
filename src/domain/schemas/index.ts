@@ -485,6 +485,7 @@ export const userProfileRecordSchema = z.object({
     workspace_mode: z.enum(["UNINITIALIZED", "EMPTY", "DEMO"]),
     local_storage_notice_acknowledged: z.boolean(),
     persona: z.enum(["SOLO_FOUNDER", "TECH_PRO", "LIFE_RESET"]).optional(),
+    enable_life_modules: z.boolean().optional(),
   }),
   created_at: z.string().min(1),
   updated_at: z.string().min(1),

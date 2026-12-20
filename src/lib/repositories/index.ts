@@ -159,6 +159,10 @@ export const WorkspaceRepository = {
         ...profile.preferences,
         date_format: isEn ? "YYYY-MM-DD" : profile.preferences.date_format,
         persona: options?.persona ?? profile.preferences.persona,
+        enable_life_modules:
+          options?.persona !== undefined
+            ? options.persona === "LIFE_RESET"
+            : (profile.preferences.enable_life_modules ?? false),
         onboarding_completed: true,
         workspace_mode: "EMPTY",
         local_storage_notice_acknowledged: true,
@@ -222,6 +226,10 @@ export const WorkspaceRepository = {
         ...profile.preferences,
         date_format: isEn ? "YYYY-MM-DD" : profile.preferences.date_format,
         persona: options?.persona ?? profile.preferences.persona,
+        enable_life_modules:
+          options?.persona !== undefined
+            ? options.persona === "LIFE_RESET"
+            : (profile.preferences.enable_life_modules ?? false),
         onboarding_completed: true,
         workspace_mode: "DEMO",
         local_storage_notice_acknowledged: true,

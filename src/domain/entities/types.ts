@@ -123,6 +123,7 @@ export interface UserPreferences {
   workspace_mode: "UNINITIALIZED" | "EMPTY" | "DEMO";
   local_storage_notice_acknowledged: boolean;
   persona?: PersonaKey;
+  enable_life_modules?: boolean;
 }
 
 export interface UserProfile {

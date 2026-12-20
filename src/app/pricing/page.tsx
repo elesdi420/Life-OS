@@ -53,8 +53,8 @@ export default function PricingPlansPage() {
       >
         {tr(
           locale,
-          "Cổng thanh toán Pro Cloud (Polar / LemonSqueezy / Stripe) và đồng bộ Supabase sẽ được kích hoạt trong Giai đoạn 2 sau khi kết nối tài khoản thanh toán thật. Hiện tại chưa thu bất kỳ khoản phí nào trong ứng dụng.",
-          "Pro Cloud billing (Polar / LemonSqueezy / Stripe) and Supabase synchronization are scheduled for Phase 2 once live merchant credentials are configured. No payment is collected in this local tier.",
+          "Cổng thanh toán Pro Cloud (Polar.sh / Paddle) và đồng bộ Supabase sẽ được kích hoạt trong Giai đoạn 2 sau khi kết nối tài khoản thanh toán thật. Hiện tại chưa thu bất kỳ khoản phí nào trong ứng dụng.",
+          "Pro Cloud billing (Polar.sh / Paddle) and Supabase synchronization are scheduled for Phase 2 once live merchant credentials are configured. No payment is collected in this local tier.",
         )}
       </AlertBanner>
 
@@ -107,7 +107,7 @@ export default function PricingPlansPage() {
               <li className="flex items-center gap-2"><Lock className="h-4 w-4 text-[#007AFF]" /> Global MoR Billing (`plans` & `subscriptions` RLS ready)</li>
             </ul>
             <Button variant="outline" className="w-full" disabled>
-              {tr(locale, "Chờ cấu hình Polar / Stripe ở Giai đoạn 2", "Requires Phase 2 Cloud + Merchant Setup")}
+              {tr(locale, "Chờ cấu hình Polar.sh / Paddle ở Giai đoạn 2", "Requires Phase 2 Cloud + Polar.sh / Paddle Setup")}
             </Button>
           </CardContent>
         </Card>

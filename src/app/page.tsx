@@ -247,8 +247,8 @@ export default function LandingPage() {
             </h2>
             <p className="text-sm text-slate-500">
               {isEn
-                ? "Start free on one browser with zero infrastructure cost. Cloud Pro is planned for Phase 2 via Polar / LemonSqueezy / Stripe."
-                : "Dùng miễn phí trên 1 thiết bị ngay hôm nay. Gói Cloud Pro sẽ mở bán ở Giai đoạn 2 qua Polar / LemonSqueezy / Stripe."}
+                ? "Start free on one browser with zero infrastructure cost. Cloud Pro is planned for Phase 2 via Polar.sh / Paddle."
+                : "Dùng miễn phí trên 1 thiết bị ngay hôm nay. Gói Cloud Pro sẽ mở bán ở Giai đoạn 2 qua Polar.sh / Paddle."}
             </p>
           </div>
 

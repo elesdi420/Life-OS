@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Database, RotateCcw, Save } from "lucide-react";
+import { AlertTriangle, CloudOff, Database, Lock, Plug, RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
 import type {
   TaskModule,
@@ -16,6 +16,7 @@ import { useUserProfile } from "@/hooks/usePersonalOS";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import {
   AlertBanner,
+  Badge,
   Button,
   Card,
   CardContent,
@@ -68,6 +69,9 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
   const [budgetWarnPct, setBudgetWarnPct] = useState(
     profile.preferences.default_budget_warning_percent,
   );
+  const [enableLifeModules, setEnableLifeModules] = useState(
+    Boolean(profile.preferences.enable_life_modules),
+  );
 
   const toggleDay = (dayId: number) => {
     setWorkDays((prev) =>
@@ -102,6 +106,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
             100,
             Math.max(10, Number(budgetWarnPct) || 80),
           ),
+          enable_life_modules: enableLifeModules,
         },
       });
       await setTheme(themePref);
@@ -316,6 +321,29 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
             </div>
           </div>
 
+          <div className="rounded-2xl border border-slate-900/[0.08] bg-white/55 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
+            <label
+              htmlFor="set-life-modules"
+              className="flex items-start gap-3 cursor-pointer"
+            >
+              <input
+                id="set-life-modules"
+                type="checkbox"
+                checked={enableLifeModules}
+                onChange={(e) => setEnableLifeModules(e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-slate-300 text-[#007AFF] focus:ring-[#007AFF]"
+              />
+              <div className="text-xs leading-relaxed">
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  Hiển thị các Phân hệ Đời sống mở rộng trên thanh bên (Optional Life Modules)
+                </p>
+                <p className="mt-0.5 text-slate-500 dark:text-slate-400">
+                  Bật/tắt 4 mục phụ <code>/career</code>, <code>/learning</code>, <code>/health</code>, <code>/life</code> (mặc định chỉ tự bật với Persona <strong>Life Reset</strong>). Phần <strong>Đăng ký định kỳ (Subscriptions)</strong> đã được gộp sẵn trong mục <strong>Tài chính</strong>.
+                </p>
+              </div>
+            </label>
+          </div>
+
           <div className="flex justify-end">
             <Button type="submit">
               <Save className="h-4 w-4" />
@@ -364,6 +392,81 @@ export default function SettingsPage() {
       </div>
 
       {profile && <SettingsForm key={profile.updated_at} profile={profile} />}
+
+      {/* Compact System Integrations (Consolidated from /integrations) */}
+      <Card id="integrations">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Plug className="h-4 w-4 text-[#007AFF]" />
+            Tích hợp hệ thống — System Integrations (BR-015 / AC-032)
+          </CardTitle>
+          <CardDescription>
+            Hiển thị trung thực trạng thái tích hợp bên ngoài. Các kết nối Cloud/Billing/AI chỉ kích hoạt khi được cấu hình & xác minh ở Giai đoạn 2.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {[
+              {
+                name: "Supabase Cloud (PostgreSQL + RLS)",
+                desc: "Đồng bộ đa thiết bị, Google OAuth và sao lưu đám mây (19 bảng + Row Level Security).",
+                status: "NOT_CONNECTED",
+              },
+              {
+                name: "Polar.sh / Paddle (Global MoR Billing)",
+                desc: "Thanh toán gói Pro & Lifetime Deal toàn cầu (USD), tự động xử lý thuế VAT/Sales Tax.",
+                status: "NOT_CONNECTED",
+              },
+              {
+                name: "Telegram Quick-Capture Bot",
+                desc: "Gửi ghi chú & thu chi nhanh từ điện thoại thẳng vào Universal Inbox.",
+                status: "NOT_CONNECTED",
+              },
+              {
+                name: "BYOK AI & Remote MCP Server",
+                desc: "Kết nối OpenRouter/OpenAI/Claude/Gemini theo khóa riêng & nhận đề xuất từ ChatGPT/Cursor/Codex qua Approval Center.",
+                status: "NOT_CONNECTED",
+              },
+              {
+                name: "Ngân hàng / MoMo / Binance",
+                desc: "Cấm kết nối tự động & cấm thực hiện giao dịch tài chính (BR-007 / Cấp 3). Hỗ trợ nhập thủ công & CSV.",
+                status: "PROHIBITED",
+              },
+            ].map((item) => (
+              <div
+                key={item.name}
+                className="rounded-xl border border-slate-200 p-3 dark:border-slate-800 space-y-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                    {item.status === "PROHIBITED" ? (
+                      <Lock className="h-3.5 w-3.5 text-red-500 shrink-0" />
+                    ) : (
+                      <CloudOff className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    )}
+                    {item.name}
+                  </span>
+                  <Badge
+                    className={
+                      item.status === "PROHIBITED"
+                        ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200 text-[10px] shrink-0"
+                        : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 text-[10px] shrink-0"
+                    }
+                  >
+                    {item.status === "PROHIBITED" ? "Cấm tự động" : "Chưa kết nối"}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {item.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-amber-800 dark:text-amber-300">
+            <strong>Ranh giới dữ liệu công ty (BR-014):</strong> Không kết nối hoặc nhập dữ liệu khách hàng, hợp đồng hay tài liệu mật công ty vào không gian cá nhân này.
+          </p>
+        </CardContent>
+      </Card>
 
       {/* Danger Zone */}
       <Card className="border-red-200 dark:border-red-900/70">

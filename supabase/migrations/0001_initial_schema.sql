@@ -21,7 +21,7 @@ create table if not exists public.user_profiles (
 );
 
 -- ============================================================================
--- 2. COMMERCIAL SAAS PLANS & SUBSCRIPTIONS (Polar / LemonSqueezy / Stripe)
+-- 2. COMMERCIAL SAAS PLANS & SUBSCRIPTIONS (Polar.sh / Paddle / Stripe)
 -- ============================================================================
 create table if not exists public.plans (
   id text primary key,
@@ -38,7 +38,7 @@ create table if not exists public.subscriptions (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   plan_id text not null references public.plans(id),
-  provider text not null check (provider in ('POLAR', 'LEMONSQUEEZY', 'STRIPE', 'MANUAL')),
+  provider text not null check (provider in ('POLAR', 'PADDLE', 'STRIPE', 'MANUAL')),
   provider_customer_id text,
   provider_subscription_id text unique,
   status text not null check (status in ('ACTIVE', 'TRIALING', 'PAST_DUE', 'CANCELLED', 'EXPIRED', 'LIFETIME')),

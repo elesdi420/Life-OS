@@ -70,6 +70,7 @@ export function createDefaultProfile(
       onboarding_completed: false,
       workspace_mode: "UNINITIALIZED",
       local_storage_notice_acknowledged: false,
+      enable_life_modules: options?.persona === "LIFE_RESET",
       ...(options?.persona ? { persona: options.persona } : {}),
     },
     created_at: nowIso,

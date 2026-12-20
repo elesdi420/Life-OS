@@ -10,6 +10,7 @@ import {
   PieChart,
   Plus,
   RefreshCw,
+  Repeat,
   ShieldAlert,
   Tag,
   Target,
@@ -33,14 +34,15 @@ import type {
   AccountType,
   Budget,
   Goal,
+  ModuleEntry,
   Transaction,
   TransactionStatus,
   TransactionType,
   VerificationStatus,
 } from "@/domain/entities/types";
 import { calculateFinanceSummary } from "@/domain/rules/financeRules";
-import { FinanceRepository } from "@/lib/repositories";
-import { useFinanceData, useUserProfile } from "@/hooks/usePersonalOS";
+import { FinanceRepository, ModuleEntryRepository } from "@/lib/repositories";
+import { useFinanceData, useModuleEntries, useUserProfile } from "@/hooks/usePersonalOS";
 import {
   DEFAULT_TIMEZONE,
   formatDateDisplay,
@@ -99,12 +101,35 @@ type ActiveModal =
   | { kind: "budget"; editing?: Budget }
   | { kind: "debt" }
   | { kind: "goal" }
-  | { kind: "goalProgress"; goal: Goal };
+  | { kind: "goalProgress"; goal: Goal }
+  | { kind: "subscription"; editing?: ModuleEntry };
 
 export default function FinancePage() {
   const profile = useUserProfile();
   const { accounts, categories, transactions, budgets, debts, goals } =
     useFinanceData();
+  const lifeEntries = useModuleEntries("LIFE");
+
+  const subscriptions = useMemo(
+    () =>
+      lifeEntries.filter((e) => {
+        const t = e.entry_type.toLowerCase();
+        return t.includes("đăng ký") || t.includes("sub");
+      }),
+    [lifeEntries],
+  );
+  const activeSubscriptions = useMemo(
+    () => subscriptions.filter((s) => s.status === "ACTIVE"),
+    [subscriptions],
+  );
+  const monthlySubTotal = useMemo(
+    () =>
+      activeSubscriptions.reduce(
+        (sum, s) => sum + (s.metric_value !== null ? Math.trunc(s.metric_value) : 0),
+        0,
+      ),
+    [activeSubscriptions],
+  );
 
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
@@ -112,9 +137,9 @@ export default function FinancePage() {
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
   const { monthStart, monthEnd } = useMemo(() => getMonthRange(new Date(), timezone), [timezone]);
 
-  const [tab, setTab] = useState<"transactions" | "accounts" | "budgets" | "debts_goals">(
-    "transactions",
-  );
+  const [tab, setTab] = useState<
+    "transactions" | "accounts" | "budgets" | "debts_goals" | "subscriptions"
+  >("transactions");
   const [periodMode, setPeriodMode] = useState<"MONTH" | "ALL">("MONTH");
   const [modal, setModal] = useState<ActiveModal>(null);
   const [txTypeUI, setTxTypeUI] = useState<TransactionType>("EXPENSE");
@@ -359,6 +384,40 @@ export default function FinancePage() {
     }
   };
 
+  const handleSubscriptionSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const amount = parseMoneyInput(String(fd.get("amount") ?? ""), currency);
+    if (amount === null || amount < 0) {
+      toast.error(`Chi phí định kỳ không hợp lệ (${currency}).`);
+      return;
+    }
+    const editing = modal?.kind === "subscription" ? modal.editing : undefined;
+    const payload = {
+      module: "LIFE" as const,
+      entry_type: "Đăng ký định kỳ",
+      title: String(fd.get("title") ?? ""),
+      detail: String(fd.get("detail") ?? "").trim() || null,
+      entry_date: String(fd.get("entry_date") ?? todayKey),
+      metric_value: amount,
+      metric_unit: `${currency}/mo`,
+      status: String(fd.get("status") ?? "ACTIVE") as ModuleEntry["status"],
+      is_demo: editing?.is_demo ?? false,
+    };
+    try {
+      if (editing) {
+        await ModuleEntryRepository.update(editing.id, payload);
+        toast.success("Đã cập nhật gói đăng ký định kỳ.");
+      } else {
+        await ModuleEntryRepository.create(payload);
+        toast.success("Đã thêm gói đăng ký định kỳ mới.");
+      }
+      setModal(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không thể lưu đăng ký định kỳ.");
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -484,6 +543,7 @@ export default function FinancePage() {
           { id: "accounts", label: `Tài khoản & Đối soát (${activeAccounts.length})`, icon: Landmark },
           { id: "budgets", label: `Ngân sách (${summary.budgetUtilizations.length})`, icon: PieChart },
           { id: "debts_goals", label: `Nợ (${debts.length}) & Mục tiêu (${goals.length})`, icon: Target },
+          { id: "subscriptions", label: `Đăng ký định kỳ (${subscriptions.length})`, icon: Repeat },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -1043,6 +1103,124 @@ export default function FinancePage() {
         </div>
       )}
 
+      {/* TAB 5: RECURRING SUBSCRIPTIONS (Consolidated from Life OS) */}
+      {tab === "subscriptions" && (
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle>Chi phí đăng ký định kỳ (Recurring Subscriptions)</CardTitle>
+              <CardDescription>
+                Quản lý tập trung gói SaaS, Canva, AI tools & dịch vụ định kỳ hàng tháng •{" "}
+                Đang hoạt động:{" "}
+                <strong className="text-slate-900 dark:text-slate-100 tabular-nums">
+                  {activeSubscriptions.length} gói ({formatVnd(monthlySubTotal, { currency })}/tháng)
+                </strong>
+              </CardDescription>
+            </div>
+            <Button size="sm" onClick={() => setModal({ kind: "subscription" })}>
+              <Plus className="h-3.5 w-3.5" />
+              Thêm đăng ký định kỳ
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {subscriptions.length === 0 ? (
+              <EmptyState
+                icon={<Repeat className="h-5 w-5" />}
+                title="Chưa có gói đăng ký định kỳ"
+                description="Ghi lại các dịch vụ trả phí hàng tháng (Canva, ChatGPT, Hosting, Gym...) để kiểm soát chi phí cố định và tránh quên hủy gia hạn."
+              />
+            ) : (
+              subscriptions.map((sub) => {
+                const subCurrency = sub.metric_unit?.includes("USD")
+                  ? "USD"
+                  : sub.metric_unit?.includes("EUR")
+                    ? "EUR"
+                    : sub.metric_unit?.includes("SGD")
+                      ? "SGD"
+                      : currency;
+                const isActive = sub.status === "ACTIVE";
+                return (
+                  <div
+                    key={sub.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5 dark:border-slate-800"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {sub.title}
+                        </span>
+                        <Badge
+                          className={
+                            isActive
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                              : sub.status === "PAUSED"
+                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+                                : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                          }
+                        >
+                          {sub.status}
+                        </Badge>
+                        {sub.is_demo && <DemoBadge />}
+                      </div>
+                      {sub.detail && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {sub.detail}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        Ngày rà soát / gia hạn: {formatDateDisplay(sub.entry_date, { timezone, dateFormat })}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                        {formatVnd(sub.metric_value, { currency: subCurrency })}/tháng
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          const nextStatus = isActive ? "CANCELLED" : "ACTIVE";
+                          await ModuleEntryRepository.updateStatus(sub.id, nextStatus);
+                          toast.success(
+                            nextStatus === "CANCELLED"
+                              ? `Đã đánh dấu hủy "${sub.title}".`
+                              : `Đã kích hoạt lại "${sub.title}".`,
+                          );
+                        }}
+                      >
+                        {isActive ? "Đánh dấu hủy" : "Kích hoạt lại"}
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7.5 w-7.5"
+                        onClick={() => setModal({ kind: "subscription", editing: sub })}
+                        aria-label="Sửa gói đăng ký"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7.5 w-7.5"
+                        onClick={async () => {
+                          await ModuleEntryRepository.remove(sub.id);
+                          toast.success("Đã xóa gói đăng ký định kỳ.");
+                        }}
+                        aria-label="Xóa gói đăng ký"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* MODALS (Native FormData — zero redundant useState hooks) */}
       <Modal
         open={modal?.kind === "tx"}
@@ -1374,6 +1552,84 @@ export default function FinancePage() {
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
               <Button type="submit">Cập nhật tiến độ</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal
+        open={modal?.kind === "subscription"}
+        onClose={() => setModal(null)}
+        title={
+          modal?.kind === "subscription" && modal.editing
+            ? "Chỉnh sửa đăng ký định kỳ"
+            : "Thêm gói đăng ký định kỳ"
+        }
+      >
+        {modal?.kind === "subscription" && (
+          <form onSubmit={handleSubscriptionSubmit} className="space-y-3">
+            <div>
+              <Label htmlFor="sub-title">Tên dịch vụ / gói phần mềm *</Label>
+              <Input
+                id="sub-title"
+                name="title"
+                required
+                defaultValue={modal.editing?.title ?? ""}
+                placeholder="VD: Canva Pro, ChatGPT Plus, Hosting..."
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="sub-amount">Chi phí mỗi tháng ({currency}) *</Label>
+                <Input
+                  id="sub-amount"
+                  name="amount"
+                  required
+                  defaultValue={
+                    modal.editing?.metric_value !== null && modal.editing?.metric_value !== undefined
+                      ? formatMoneyForInput(modal.editing.metric_value, currency)
+                      : ""
+                  }
+                  placeholder={currency === "VND" ? "VD: 150000" : "e.g. 15.00"}
+                />
+              </div>
+              <div>
+                <Label htmlFor="sub-date">Ngày gia hạn / rà soát</Label>
+                <Input
+                  id="sub-date"
+                  name="entry_date"
+                  type="date"
+                  required
+                  defaultValue={modal.editing?.entry_date ?? todayKey}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="sub-status">Trạng thái</Label>
+              <Select
+                id="sub-status"
+                name="status"
+                defaultValue={modal.editing?.status ?? "ACTIVE"}
+              >
+                <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
+                <option value="PAUSED">Tạm dừng (PAUSED)</option>
+                <option value="CANCELLED">Đã hủy (CANCELLED)</option>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="sub-detail">Ghi chú chu kỳ / điều kiện hủy</Label>
+              <Input
+                id="sub-detail"
+                name="detail"
+                defaultValue={modal.editing?.detail ?? ""}
+                placeholder="VD: Tắt gia hạn tự động trước ngày 25..."
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
+              <Button type="submit">
+                {modal.editing ? "Lưu thay đổi" : "Lưu đăng ký"}
+              </Button>
             </div>
           </form>
         )}

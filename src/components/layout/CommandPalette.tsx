@@ -23,7 +23,6 @@ import {
   Bot,
   Activity,
   Database,
-  Plug,
   Settings,
   Sun,
   Moon,
@@ -44,11 +43,11 @@ const NAV_COMMANDS = [
   { label: "Ma trận Eisenhower", href: "/matrix", icon: Grid2x2, keywords: "eisenhower matrix q1 q2 q3 q4" },
   { label: "Bảng Kanban", href: "/kanban", icon: Kanban, keywords: "kanban bang tien do board" },
   { label: "Lịch điều hành (Calendar)", href: "/calendar", icon: Calendar, keywords: "calendar lich han chot schedule" },
-  { label: "Theo dõi Tài chính (Finance Tracker)", href: "/finance", icon: Wallet, keywords: "finance tai chinh thu chi vnd usd" },
-  { label: "Sự nghiệp (Career OS)", href: "/career", icon: Briefcase, keywords: "career su nghiep" },
-  { label: "Học tập (Learning OS)", href: "/learning", icon: BookOpen, keywords: "learning hoc tap study" },
-  { label: "Sức khỏe (Health OS)", href: "/health", icon: HeartPulse, keywords: "health suc khoe gym sleep" },
-  { label: "Cuộc sống (Life OS)", href: "/life", icon: Compass, keywords: "life cuoc song subscriptions" },
+  { label: "Theo dõi Tài chính (Finance Tracker)", href: "/finance", icon: Wallet, keywords: "finance tai chinh thu chi vnd usd subscriptions dang ky" },
+  { label: "Sự nghiệp (Career OS)", href: "/career", icon: Briefcase, keywords: "career su nghiep", optionalLife: true },
+  { label: "Học tập (Learning OS)", href: "/learning", icon: BookOpen, keywords: "learning hoc tap study", optionalLife: true },
+  { label: "Sức khỏe (Health OS)", href: "/health", icon: HeartPulse, keywords: "health suc khoe gym sleep", optionalLife: true },
+  { label: "Cuộc sống (Life OS)", href: "/life", icon: Compass, keywords: "life cuoc song", optionalLife: true },
   { label: "Không gian Dự án (Projects Hub)", href: "/projects", icon: FolderKanban, keywords: "projects du an flagship" },
   { label: "Kho tri thức (Knowledge Base)", href: "/knowledge", icon: Library, keywords: "knowledge kho tri thuc ghi chu notes" },
   { label: "Đánh giá tuần (Weekly Review)", href: "/reviews", icon: CalendarCheck, keywords: "weekly review bao cao tuan" },
@@ -56,9 +55,8 @@ const NAV_COMMANDS = [
   { label: "Vận hành AI (AI Operations)", href: "/agents", icon: Bot, keywords: "ai agents chatgpt dot codex" },
   { label: "Nhật ký hoạt động (Activity Log)", href: "/activity", icon: Activity, keywords: "activity audit log nhat ky" },
   { label: "Đồng bộ & Dữ liệu (/sync Import/Export)", href: "/data", icon: Database, keywords: "sync import export backup du lieu" },
-  { label: "Tích hợp hệ thống (Integrations)", href: "/integrations", icon: Plug, keywords: "integrations cloud supabase polar" },
-  { label: "Gói Pro & Bảng giá (Pricing)", href: "/pricing", icon: Sparkles, keywords: "pricing upgrade pro cloud plans" },
-  { label: "Cài đặt hệ thống (Settings)", href: "/settings", icon: Settings, keywords: "settings cai dat preferences" },
+  { label: "Gói Pro & Bảng giá (Pricing)", href: "/pricing", icon: Sparkles, keywords: "pricing upgrade pro cloud plans polar paddle" },
+  { label: "Cài đặt & Tích hợp (Settings)", href: "/settings", icon: Settings, keywords: "settings cai dat preferences integrations tich hop supabase polar" },
 ];
 
 export function CommandPalette({
@@ -84,10 +82,15 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
+  const showLifeModules = Boolean(profile?.preferences.enable_life_modules);
+
   const filteredNav = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return NAV_COMMANDS;
-    return NAV_COMMANDS.filter((item) => {
+    const visible = NAV_COMMANDS.filter(
+      (item) => !("optionalLife" in item && item.optionalLife) || showLifeModules,
+    );
+    if (!q) return visible;
+    return visible.filter((item) => {
       const enLabel = (NAV_LABELS_EN[item.href] ?? "").toLowerCase();
       return (
         item.label.toLowerCase().includes(q) ||
@@ -95,7 +98,7 @@ export function CommandPalette({
         item.keywords.includes(q)
       );
     });
-  }, [query]);
+  }, [query, showLifeModules]);
 
   const matchingTasks = useMemo(() => {
     const q = query.trim().toLowerCase();

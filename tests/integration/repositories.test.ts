@@ -577,8 +577,14 @@ describe("Repository Integration Tests (Dexie + Business Rules)", () => {
     expect(profile.display_name).toBe("Alex");
     expect(profile.currency).toBe("USD");
     expect(profile.preferences.persona).toBe("SOLO_FOUNDER");
+    expect(profile.preferences.enable_life_modules).toBe(false);
     expect((await testDb.project_spaces.count())).toBe(2);
     expect((await testDb.accounts.toArray())[0]?.currency).toBe("USD");
+
+    const lifeResetProfile = await WorkspaceRepository.initializeEmptyWorkspace(testDb, {
+      persona: "LIFE_RESET",
+    });
+    expect(lifeResetProfile.preferences.enable_life_modules).toBe(true);
 
     const proj = await ProjectRepository.create(
       { code: "saas1", name: "Revenue Engine", description: "Polar billing", color: "#007AFF" },
