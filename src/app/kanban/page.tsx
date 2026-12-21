@@ -30,12 +30,16 @@ import type {
   TaskStatus,
 } from "@/domain/entities/types";
 import {
+  getModuleLabel,
+  getPriorityLabel,
+  getStatusLabel,
   isTaskActive,
   isTaskOverdue,
   MODULE_META,
   PRIORITY_META,
   STATUS_META,
 } from "@/domain/rules/taskRules";
+import { type AppLocale, resolveAppLocale, tr } from "@/lib/i18n";
 import { TaskRepository } from "@/lib/repositories";
 import {
   useApprovals,
@@ -82,6 +86,8 @@ function KanbanCard({
   todayKey,
   timezone,
   dateFormat,
+  locale,
+  rawLocale,
   onInspect,
   onMoveStatus,
 }: {
@@ -90,9 +96,12 @@ function KanbanCard({
   todayKey: string;
   timezone: string;
   dateFormat: "DD/MM/YYYY" | "YYYY-MM-DD";
+  locale: AppLocale;
+  rawLocale?: string;
   onInspect: (t: Task) => void;
   onMoveStatus: (t: Task, next: TaskStatus) => void;
 }) {
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: task.id });
   const style = transform
@@ -122,7 +131,7 @@ function KanbanCard({
           {...listeners}
           {...attributes}
           className="cursor-grab active:cursor-grabbing rounded-lg p-1 text-slate-400 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] shrink-0"
-          aria-label={`Kéo thả thẻ ${task.display_id}`}
+          aria-label={t(`Kéo thả thẻ ${task.display_id}`, `Drag card ${task.display_id}`)}
         >
           <GripVertical className="h-3.5 w-3.5" />
         </button>
@@ -131,7 +140,7 @@ function KanbanCard({
       {/* Jira Card Metadata Footer */}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
         <Badge className={MODULE_META[task.module].colorClass}>
-          {MODULE_META[task.module].label}
+          {getModuleLabel(task.module, locale)}
         </Badge>
         {task.due_at && (
           <Badge
@@ -142,13 +151,13 @@ function KanbanCard({
             }
           >
             <CalendarClock className="h-3 w-3" />
-            {formatDateDisplay(task.due_at, { timezone, dateFormat })}
+            {formatDateDisplay(task.due_at, { timezone, dateFormat, locale: rawLocale })}
           </Badge>
         )}
         {task.estimated_minutes !== null && (
           <Badge className="bg-slate-900/[0.05] text-slate-600 dark:bg-white/[0.08] dark:text-slate-300 tabular-nums">
             <Clock className="h-3 w-3" />
-            {task.estimated_minutes}p
+            {task.estimated_minutes}{t("p", "m")}
           </Badge>
         )}
         {(task.requires_approval || approval) && (
@@ -160,7 +169,7 @@ function KanbanCard({
             }
           >
             <ShieldCheck className="h-3 w-3" />
-            {approval ? `${approval.status}` : "Chưa duyệt"}
+            {approval ? `${approval.status}` : t("Chưa duyệt", "Unapproved")}
           </Badge>
         )}
       </div>
@@ -173,14 +182,14 @@ function KanbanCard({
         </div>
 
         <Select
-          aria-label={`Chuyển cột trạng thái cho ${task.display_id}`}
+          aria-label={t(`Chuyển cột trạng thái cho ${task.display_id}`, `Change status column for ${task.display_id}`)}
           value={task.status}
           onChange={(e) => onMoveStatus(task, e.target.value as TaskStatus)}
           className="h-7 w-28 text-[11px] px-2"
         >
           {KANBAN_COLUMNS.map((st) => (
             <option key={st} value={st}>
-              {STATUS_META[st].label}
+              {getStatusLabel(st, locale)}
             </option>
           ))}
         </Select>
@@ -197,6 +206,8 @@ function KanbanColumn({
   todayKey,
   timezone,
   dateFormat,
+  locale,
+  rawLocale,
   onQuickCreateModal,
   onInlineCreate,
   onInspect,
@@ -209,35 +220,42 @@ function KanbanColumn({
   todayKey: string;
   timezone: string;
   dateFormat: "DD/MM/YYYY" | "YYYY-MM-DD";
+  locale: AppLocale;
+  rawLocale?: string;
   onQuickCreateModal: (st: TaskStatus) => void;
   onInlineCreate: (st: TaskStatus, title: string) => Promise<void>;
   onInspect: (t: Task) => void;
   onMoveStatus: (t: Task, next: TaskStatus) => void;
 }) {
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const { setNodeRef, isOver } = useDroppable({ id: droppableId });
   const [adding, setAdding] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const meta = STATUS_META[status];
+  const label = getStatusLabel(status, locale);
   const overWip = status === "IN_PROGRESS" && tasks.length > WIP_LIMIT_IN_PROGRESS;
 
   return (
     <section
       ref={setNodeRef}
-      aria-label={`Cột ${meta.label}`}
+      aria-label={t(`Cột ${label}`, `Column ${label}`)}
       className={`tahoe-glass flex min-w-[276px] flex-1 flex-col rounded-[22px] transition-all ${
         isOver ? "ring-2 ring-[#007AFF] bg-[#007AFF]/[0.06]" : ""
       } ${overWip ? "ring-1 ring-[#FF9500]/60" : ""}`}
     >
       <div className="flex items-center justify-between gap-2 border-b border-slate-900/[0.06] px-3.5 py-3 dark:border-white/[0.08]">
         <div className="flex items-center gap-2">
-          <Badge className={meta.colorClass}>{meta.label}</Badge>
+          <Badge className={meta.colorClass}>{label}</Badge>
           <span className="text-xs font-semibold tabular-nums text-slate-500">
             {tasks.length}
           </span>
           {overWip && (
             <Badge
               className="bg-[#FF9500]/15 text-[#B86300] dark:bg-[#FF9F0A]/20 dark:text-[#FFD166] text-[10px]"
-              title={`Gợi ý giới hạn WIP: tối đa ${WIP_LIMIT_IN_PROGRESS} việc đang làm cùng lúc`}
+              title={t(
+                `Gợi ý giới hạn WIP: tối đa ${WIP_LIMIT_IN_PROGRESS} việc đang làm cùng lúc`,
+                `Recommended WIP limit: max ${WIP_LIMIT_IN_PROGRESS} concurrent tasks`,
+              )}
             >
               WIP &gt; {WIP_LIMIT_IN_PROGRESS}
             </Badge>
@@ -249,7 +267,7 @@ function KanbanColumn({
             variant="ghost"
             className="h-7 w-7"
             onClick={() => onQuickCreateModal(status)}
-            aria-label={`Thêm công việc vào cột ${meta.label}`}
+            aria-label={t(`Thêm công việc vào cột ${label}`, `Add task to ${label}`)}
           >
             <Plus className="h-3.5 w-3.5" />
           </Button>
@@ -259,7 +277,7 @@ function KanbanColumn({
       <div className="flex-1 space-y-2.5 p-2.5 min-h-[220px]">
         {tasks.length === 0 ? (
           <div className="flex h-20 items-center justify-center rounded-xl border border-dashed border-slate-900/12 text-xs text-slate-400 dark:border-white/12">
-            Kéo thẻ vào đây
+            {t("Kéo thẻ vào đây", "Drop cards here")}
           </div>
         ) : (
           tasks.map((task) => {
@@ -276,6 +294,8 @@ function KanbanColumn({
                 todayKey={todayKey}
                 timezone={timezone}
                 dateFormat={dateFormat}
+                locale={locale}
+                rawLocale={rawLocale}
                 onInspect={onInspect}
                 onMoveStatus={onMoveStatus}
               />
@@ -300,12 +320,12 @@ function KanbanColumn({
                 autoFocus
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
-                placeholder="Nhập tiêu đề thẻ..."
+                placeholder={t("Nhập tiêu đề thẻ...", "Enter card title...")}
                 className="h-8 text-xs"
               />
               <div className="flex gap-1">
-                <Button type="submit" size="sm">Thêm</Button>
-                <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>Hủy</Button>
+                <Button type="submit" size="sm">{t("Thêm", "Add")}</Button>
+                <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>{t("Hủy", "Cancel")}</Button>
               </div>
             </form>
           ) : (
@@ -315,7 +335,7 @@ function KanbanColumn({
               className="flex w-full items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-900/[0.05] hover:text-slate-800 dark:hover:bg-white/[0.06] dark:hover:text-slate-200 transition-colors cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              Tạo thẻ nhanh
+              {t("Tạo thẻ nhanh", "Quick card")}
             </button>
           )
         )}
@@ -329,6 +349,8 @@ export default function KanbanPage() {
   const tasks = useTasks();
   const approvals = useApprovals();
 
+  const locale = useMemo(() => resolveAppLocale(profile?.locale), [profile?.locale]);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
@@ -354,12 +376,12 @@ export default function KanbanPage() {
 
   const filteredTasks = useMemo(
     () =>
-      tasks.filter((t) => {
-        if (!isTaskActive(t)) return false;
-        if (moduleFilter !== "ALL" && t.module !== moduleFilter) return false;
-        if (priorityFilter !== "ALL" && t.priority !== priorityFilter) return false;
-        if (onlyOverdue && !isTaskOverdue(t, todayKey, timezone)) return false;
-        if (onlyFocus && !focusTaskIds.has(t.id)) return false;
+      tasks.filter((task) => {
+        if (!isTaskActive(task)) return false;
+        if (moduleFilter !== "ALL" && task.module !== moduleFilter) return false;
+        if (priorityFilter !== "ALL" && task.priority !== priorityFilter) return false;
+        if (onlyOverdue && !isTaskOverdue(task, todayKey, timezone)) return false;
+        if (onlyFocus && !focusTaskIds.has(task.id)) return false;
         return true;
       }),
     [tasks, moduleFilter, priorityFilter, onlyOverdue, onlyFocus, todayKey, timezone, focusTaskIds],
@@ -373,28 +395,33 @@ export default function KanbanPage() {
       return (["P0", "P1", "P2", "P3"] as TaskPriority[])
         .map((p) => ({
           key: p,
-          title: PRIORITY_META[p].label,
-          items: filteredTasks.filter((t) => t.priority === p),
+          title: getPriorityLabel(p, locale),
+          items: filteredTasks.filter((task) => task.priority === p),
         }))
         .filter((l) => l.items.length > 0);
     }
     return (Object.keys(MODULE_META) as TaskModule[])
       .map((m) => ({
         key: m,
-        title: MODULE_META[m].label,
-        items: filteredTasks.filter((t) => t.module === m),
+        title: getModuleLabel(m, locale),
+        items: filteredTasks.filter((task) => task.module === m),
       }))
       .filter((l) => l.items.length > 0);
-  }, [filteredTasks, swimlane]);
+  }, [filteredTasks, swimlane, locale]);
 
   const handleMoveStatus = async (task: Task, nextStatus: TaskStatus) => {
     if (task.status === nextStatus) return;
     setBlockedError(null);
     try {
       await TaskRepository.updateStatus(task.id, nextStatus);
-      toast.success(`Đã chuyển ${task.display_id} → ${STATUS_META[nextStatus].label}`);
+      toast.success(
+        t(
+          `Đã chuyển ${task.display_id} → ${getStatusLabel(nextStatus, locale)}`,
+          `Moved ${task.display_id} → ${getStatusLabel(nextStatus, locale)}`,
+        ),
+      );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Không thể chuyển trạng thái.";
+      const msg = err instanceof Error ? err.message : t("Không thể chuyển trạng thái.", "Could not change status.");
       setBlockedError({ task, message: msg });
       toast.error(msg);
     }
@@ -406,7 +433,7 @@ export default function KanbanPage() {
     const rawId = String(over.id);
     const nextStatus = (rawId.includes("::") ? rawId.split("::")[1] : rawId) as TaskStatus;
     if (!KANBAN_COLUMNS.includes(nextStatus)) return;
-    const task = tasks.find((t) => t.id === String(active.id));
+    const task = tasks.find((item) => item.id === String(active.id));
     if (!task) return;
     void handleMoveStatus(task, nextStatus);
   };
@@ -418,9 +445,9 @@ export default function KanbanPage() {
         status: st,
         module: moduleFilter !== "ALL" ? (moduleFilter as TaskModule) : "COMMAND",
       });
-      toast.success(`Đã tạo thẻ ${created.display_id}.`);
+      toast.success(t(`Đã tạo thẻ ${created.display_id}.`, `Created card ${created.display_id}.`));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể tạo thẻ.");
+      toast.error(err instanceof Error ? err.message : t("Không thể tạo thẻ.", "Could not create card."));
     }
   };
 
@@ -429,10 +456,13 @@ export default function KanbanPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
-            Bảng Kanban
+            {t("Bảng Kanban", "Kanban Board")}
           </h1>
           <p className="mt-0.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Jira Board với Swimlane, giới hạn WIP &amp; rào chắn DONE (BR-003/BR-004) • Nhấn thẻ để mở bảng chi tiết trượt ngang.
+            {t(
+              "Jira Board với Swimlane, giới hạn WIP & rào chắn DONE (BR-003/BR-004) • Nhấn thẻ để mở bảng chi tiết trượt ngang.",
+              "Jira-style Board with Swimlanes, WIP limit & DONE gates (BR-003/BR-004) • Click a card to open the slide-over inspector.",
+            )}
           </p>
         </div>
 
@@ -442,9 +472,9 @@ export default function KanbanPage() {
             <Layers className="h-3.5 w-3.5 mx-2 text-slate-500" />
             {(
               [
-                { id: "NONE", label: "Phẳng" },
-                { id: "MODULE", label: "Theo Phân hệ" },
-                { id: "PRIORITY", label: "Theo Ưu tiên" },
+                { id: "NONE", label: t("Phẳng", "Flat") },
+                { id: "MODULE", label: t("Theo Phân hệ", "By Module") },
+                { id: "PRIORITY", label: t("Theo Ưu tiên", "By Priority") },
               ] as const
             ).map((opt) => (
               <button
@@ -462,15 +492,15 @@ export default function KanbanPage() {
             ))}
           </div>
 
-          <Select aria-label="Lọc theo phân hệ" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)} className="w-36">
-            <option value="ALL">Mọi phân hệ</option>
+          <Select aria-label={t("Lọc theo phân hệ", "Filter by module")} value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)} className="w-36">
+            <option value="ALL">{t("Mọi phân hệ", "All modules")}</option>
             {(Object.keys(MODULE_META) as TaskModule[]).map((m) => (
-              <option key={m} value={m}>{MODULE_META[m].label}</option>
+              <option key={m} value={m}>{getModuleLabel(m, locale)}</option>
             ))}
           </Select>
 
-          <Select aria-label="Lọc theo mức ưu tiên" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-32">
-            <option value="ALL">Mọi ưu tiên</option>
+          <Select aria-label={t("Lọc theo mức ưu tiên", "Filter by priority")} value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-32">
+            <option value="ALL">{t("Mọi ưu tiên", "All priorities")}</option>
             {(Object.keys(PRIORITY_META) as TaskPriority[]).map((p) => (
               <option key={p} value={p}>{p}</option>
             ))}
@@ -481,20 +511,23 @@ export default function KanbanPage() {
       {/* Jira Quick Filter Pills */}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-          Bộ lọc nhanh:
+          {t("Bộ lọc nhanh:", "Quick filters:")}
         </span>
         <Button size="sm" variant={onlyOverdue ? "primary" : "outline"} onClick={() => setOnlyOverdue((v) => !v)}>
-          Chỉ quá hạn
+          {t("Chỉ quá hạn", "Overdue only")}
         </Button>
         <Button size="sm" variant={onlyFocus ? "primary" : "outline"} onClick={() => setOnlyFocus((v) => !v)}>
-          Chỉ 3 Trọng tâm hôm nay
+          {t("Chỉ 3 Trọng tâm hôm nay", "Daily Focus only")}
         </Button>
       </div>
 
       {blockedError && (
         <AlertBanner
           tone="danger"
-          title={`Bị chặn chuyển sang DONE — ${blockedError.task.display_id}`}
+          title={t(
+            `Bị chặn chuyển sang DONE — ${blockedError.task.display_id}`,
+            `Blocked from moving to DONE — ${blockedError.task.display_id}`,
+          )}
           action={
             <Button
               size="sm"
@@ -502,7 +535,7 @@ export default function KanbanPage() {
               onClick={() => setInspectTaskId(blockedError.task.id)}
             >
               <AlertTriangle className="h-3.5 w-3.5" />
-              Mở Issue bổ sung bằng chứng
+              {t("Mở Issue bổ sung bằng chứng", "Open Issue to Add Evidence")}
             </Button>
           }
         >
@@ -530,19 +563,21 @@ export default function KanbanPage() {
                     key={`${lane.key}::${status}`}
                     droppableId={`${lane.key}::${status}`}
                     status={status}
-                    tasks={lane.items.filter((t) => t.status === status)}
+                    tasks={lane.items.filter((task) => task.status === status)}
                     approvals={approvals}
                     todayKey={todayKey}
                     timezone={timezone}
                     dateFormat={dateFormat}
+                    locale={locale}
+                    rawLocale={profile?.locale}
                     onQuickCreateModal={(st) => {
                       setEditingTask(null);
                       setDefaultStatus(st);
                       setModalOpen(true);
                     }}
                     onInlineCreate={handleInlineCreate}
-                    onInspect={(t) => setInspectTaskId(t.id)}
-                    onMoveStatus={(t, next) => void handleMoveStatus(t, next)}
+                    onInspect={(task) => setInspectTaskId(task.id)}
+                    onMoveStatus={(task, next) => void handleMoveStatus(task, next)}
                   />
                 ))}
               </div>

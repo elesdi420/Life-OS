@@ -21,7 +21,8 @@ import {
   WorkspaceRepository,
   type ConflictResolution,
 } from "@/lib/repositories";
-import { useHasDemoRecords } from "@/hooks/usePersonalOS";
+import { useHasDemoRecords, useUserProfile } from "@/hooks/usePersonalOS";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import {
   AlertBanner,
   Badge,
@@ -36,7 +37,11 @@ import {
 } from "@/components/ui/primitives";
 
 export default function DataManagementPage() {
+  const profile = useUserProfile();
   const hasDemo = useHasDemoRecords();
+
+  const locale = resolveAppLocale(profile?.locale);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
 
   const [exportJson, setExportJson] = useState("");
   const [exportLabel, setExportLabel] = useState<SyncDirection | null>(null);
@@ -52,9 +57,14 @@ export default function DataManagementPage() {
       const formatted = JSON.stringify(payload, null, 2);
       setExportJson(formatted);
       setExportLabel(direction);
-      toast.success(`Đã tạo gói ${direction} (Schema v${payload.schema_version}).`);
+      toast.success(
+        t(
+          `Đã tạo gói ${direction} (Schema v${payload.schema_version}).`,
+          `Generated ${direction} bundle (Schema v${payload.schema_version}).`,
+        ),
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể xuất dữ liệu.");
+      toast.error(err instanceof Error ? err.message : t("Không thể xuất dữ liệu.", "Could not export data."));
     }
   };
 
@@ -68,13 +78,13 @@ export default function DataManagementPage() {
     a.download = `personal-os-v4-${(exportLabel ?? "SYNC_FULL").toLowerCase()}-${stamp}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Đã tải tệp JSON sao lưu.");
+    toast.success(t("Đã tải tệp JSON sao lưu.", "Backup JSON downloaded."));
   };
 
   const handleCopyExport = async () => {
     if (!exportJson) return;
     await navigator.clipboard.writeText(exportJson);
-    toast.success("Đã sao chép JSON vào bộ nhớ tạm.");
+    toast.success(t("Đã sao chép JSON vào bộ nhớ tạm.", "JSON copied to clipboard."));
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -89,17 +99,30 @@ export default function DataManagementPage() {
 
   const handlePreview = async () => {
     if (!rawImport.trim()) {
-      toast.error("Vui lòng chọn tệp JSON hoặc dán nội dung JSON trước khi kiểm tra.");
+      toast.error(
+        t(
+          "Vui lòng chọn tệp JSON hoặc dán nội dung JSON trước khi kiểm tra.",
+          "Please upload a JSON file or paste JSON content before previewing.",
+        ),
+      );
       return;
     }
     const result = await SyncRepository.previewImport(rawImport);
     setPreview(result);
     setResolutions({});
     if (!result.valid) {
-      toast.error("Dữ liệu nhập không hợp lệ — không có bản ghi nào bị thay đổi.");
+      toast.error(
+        t(
+          "Dữ liệu nhập không hợp lệ — không có bản ghi nào bị thay đổi.",
+          "Invalid import payload — zero records were modified.",
+        ),
+      );
     } else {
       toast.info(
-        `Xem trước xong: +${result.counts.create} mới, ${result.counts.duplicateIdentical} trùng khớp, ${result.counts.conflict} xung đột.`,
+        t(
+          `Xem trước xong: +${result.counts.create} mới, ${result.counts.duplicateIdentical} trùng khớp, ${result.counts.conflict} xung đột.`,
+          `Preview ready: +${result.counts.create} new, ${result.counts.duplicateIdentical} identical, ${result.counts.conflict} conflict(s).`,
+        ),
       );
     }
   };
@@ -116,13 +139,16 @@ export default function DataManagementPage() {
     try {
       const res = await SyncRepository.applyImport(preview, resolutions);
       toast.success(
-        `Áp dụng đồng bộ thành công: +${res.created} mới, ~${res.updated} cập nhật, ${res.skipped} bỏ qua.`,
+        t(
+          `Áp dụng đồng bộ thành công: +${res.created} mới, ~${res.updated} cập nhật, ${res.skipped} bỏ qua.`,
+          `Sync applied: +${res.created} created, ~${res.updated} updated, ${res.skipped} skipped.`,
+        ),
       );
       setPreview(null);
       setRawImport("");
       setResolutions({});
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể áp dụng gói nhập.");
+      toast.error(err instanceof Error ? err.message : t("Không thể áp dụng gói nhập.", "Could not apply import."));
     } finally {
       setApplying(false);
     }
@@ -132,15 +158,29 @@ export default function DataManagementPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Đồng bộ & Quản lý Dữ liệu — /sync Import / Export
+          {t("Đồng bộ & Quản lý Dữ liệu — /sync Import / Export", "Data Sync & Backup — /sync Import / Export")}
         </h1>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          Sao lưu JSON có phiên bản schema, xuất gói bàn giao <code>/sync OUT</code>, kiểm tra trùng lặp & xung đột trước khi nhập <code>/sync IN</code> (FR-011 / BR-010 / BR-011 / BR-023).
+          {locale === "en" ? (
+            <>
+              Versioned JSON backups, structured <code>/sync OUT</code> AI handoffs, and duplicate/conflict preview before applying <code>/sync IN</code> (FR-011 / BR-010 / BR-011 / BR-023).
+            </>
+          ) : (
+            <>
+              Sao lưu JSON có phiên bản schema, xuất gói bàn giao <code>/sync OUT</code>, kiểm tra trùng lặp &amp; xung đột trước khi nhập <code>/sync IN</code> (FR-011 / BR-010 / BR-011 / BR-023).
+            </>
+          )}
         </p>
       </div>
 
-      <AlertBanner tone="info" title="Bảo vệ toàn vẹn dữ liệu khi nhập">
-        Mọi tệp nhập đều trải qua 8 bước kiểm định: Giới hạn dung lượng 5MB → Xác thực schema Zod → Phát hiện trùng khớp (nhập lại cùng tệp không tạo trùng) → Phát hiện xung đột → Hiển thị bản xem trước → Xác nhận tường minh từng xung đột → Áp dụng nguyên tử (Atomic Transaction) → Ghi Nhật ký kiểm toán. Nội dung văn bản trong JSON tuyệt đối không được thực thi như mã lệnh.
+      <AlertBanner
+        tone="info"
+        title={t("Bảo vệ toàn vẹn dữ liệu khi nhập", "Import Integrity Protection")}
+      >
+        {t(
+          "Mọi tệp nhập đều trải qua 8 bước kiểm định: Giới hạn dung lượng 5MB → Xác thực schema Zod → Phát hiện trùng khớp (nhập lại cùng tệp không tạo trùng) → Phát hiện xung đột → Hiển thị bản xem trước → Xác nhận tường minh từng xung đột → Áp dụng nguyên tử (Atomic Transaction) → Ghi Nhật ký kiểm toán. Nội dung văn bản trong JSON tuyệt đối không được thực thi như mã lệnh.",
+          "Every import runs through 8 strict gates: 5MB size cap → Zod schema validation → Idempotent duplicate detection → Conflict detection → Diff preview → Explicit per-conflict confirmation → Atomic IndexedDB transaction → Audit Log entry. Imported strings are never executed as code.",
+        )}
       </AlertBanner>
 
       {/* EXPORT SECTION */}
@@ -148,24 +188,32 @@ export default function DataManagementPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Download className="h-4 w-4 text-indigo-600" />
-            1. Xuất dữ liệu & Sao lưu (/sync OUT • /sync FULL)
+            {t("1. Xuất dữ liệu & Sao lưu (/sync OUT • /sync FULL)", "1. Export & Backup (/sync OUT • /sync FULL)")}
           </CardTitle>
           <CardDescription>
-            Gói xuất luôn đính kèm <code>schema_version</code>, <code>protocol_version</code>, dấu thời gian xuất và tóm tắt hạn chót, phê duyệt đang chờ, bằng chứng & rủi ro (AC-023).
+            {locale === "en" ? (
+              <>
+                Exports always include <code>schema_version</code>, <code>protocol_version</code>, export timestamp, deadlines, pending approvals, evidence, and risks (AC-023).
+              </>
+            ) : (
+              <>
+                Gói xuất luôn đính kèm <code>schema_version</code>, <code>protocol_version</code>, dấu thời gian xuất và tóm tắt hạn chót, phê duyệt đang chờ, bằng chứng &amp; rủi ro (AC-023).
+              </>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void handleExport("SYNC_FULL")}>
               <FileJson className="h-4 w-4" />
-              Xuất sao lưu đầy đủ (/sync FULL)
+              {t("Xuất sao lưu đầy đủ (/sync FULL)", "Export Full Backup (/sync FULL)")}
             </Button>
             <Button variant="outline" onClick={() => void handleExport("SYNC_OUT")}>
               <RefreshCw className="h-4 w-4" />
-              Xuất bàn giao AI (/sync OUT)
+              {t("Xuất bàn giao AI (/sync OUT)", "Export AI Handoff (/sync OUT)")}
             </Button>
             <Button variant="outline" onClick={() => void handleExport("SYNC_IN")}>
-              Tạo mẫu gói /sync IN
+              {t("Tạo mẫu gói /sync IN", "Generate /sync IN Template")}
             </Button>
           </div>
 
@@ -173,16 +221,16 @@ export default function DataManagementPage() {
             <div className="space-y-2 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Badge className="bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-                  Sẵn sàng tải xuống: {exportLabel}
+                  {t("Sẵn sàng tải xuống:", "Ready to download:")} {exportLabel}
                 </Badge>
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => void handleCopyExport()}>
                     <Copy className="h-3.5 w-3.5" />
-                    Sao chép JSON
+                    {t("Sao chép JSON", "Copy JSON")}
                   </Button>
                   <Button size="sm" onClick={handleDownloadExport}>
                     <Download className="h-3.5 w-3.5" />
-                    Tải tệp .json
+                    {t("Tải tệp .json", "Download .json")}
                   </Button>
                 </div>
               </div>
@@ -190,7 +238,7 @@ export default function DataManagementPage() {
                 readOnly
                 value={exportJson}
                 className="font-mono text-xs min-h-[180px]"
-                aria-label="Nội dung JSON đã xuất"
+                aria-label={t("Nội dung JSON đã xuất", "Exported JSON content")}
               />
             </div>
           )}
@@ -202,17 +250,23 @@ export default function DataManagementPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Upload className="h-4 w-4 text-emerald-600" />
-            2. Nhập & Khôi phục dữ liệu (/sync IN — Có xem trước & xử lý xung đột)
+            {t(
+              "2. Nhập & Khôi phục dữ liệu (/sync IN — Có xem trước & xử lý xung đột)",
+              "2. Import & Restore (/sync IN — Preview & Conflict Resolution)",
+            )}
           </CardTitle>
           <CardDescription>
-            Tải lên tệp JSON hoặc dán trực tiếp để kiểm tra schema, trùng lặp và xung đột trước khi ghi vào IndexedDB (AC-024–AC-027).
+            {t(
+              "Tải lên tệp JSON hoặc dán trực tiếp để kiểm tra schema, trùng lặp và xung đột trước khi ghi vào IndexedDB (AC-024–AC-027).",
+              "Upload or paste a JSON bundle to validate schema, duplicates, and conflicts before writing to IndexedDB (AC-024–AC-027).",
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
             <label className="tahoe-input inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-slate-700 hover:border-[#007AFF]/50 dark:text-slate-200">
               <Upload className="h-3.5 w-3.5" />
-              Chọn tệp .json từ máy
+              {t("Chọn tệp .json từ máy", "Choose .json File")}
               <input
                 type="file"
                 accept="application/json,.json"
@@ -222,12 +276,14 @@ export default function DataManagementPage() {
             </label>
             <Button variant="outline" size="sm" onClick={() => void handlePreview()}>
               <ShieldCheck className="h-3.5 w-3.5" />
-              Kiểm tra & Xem trước thay đổi
+              {t("Kiểm tra & Xem trước thay đổi", "Validate & Preview Changes")}
             </Button>
           </div>
 
           <div>
-            <Label htmlFor="sync-import-raw">Hoặc dán trực tiếp nội dung JSON</Label>
+            <Label htmlFor="sync-import-raw">
+              {t("Hoặc dán trực tiếp nội dung JSON", "Or paste JSON payload directly")}
+            </Label>
             <Textarea
               id="sync-import-raw"
               value={rawImport}
@@ -241,7 +297,13 @@ export default function DataManagementPage() {
           </div>
 
           {preview && !preview.valid && (
-            <AlertBanner tone="danger" title="Kiểm định thất bại — Không có bản ghi nào bị thay đổi (AC-025)">
+            <AlertBanner
+              tone="danger"
+              title={t(
+                "Kiểm định thất bại — Không có bản ghi nào bị thay đổi (AC-025)",
+                "Validation Failed — Zero Records Modified (AC-025)",
+              )}
+            >
               <ul className="mt-1 list-disc pl-4 space-y-0.5">
                 {preview.errors.map((err, i) => (
                   <li key={i}>{err}</li>
@@ -256,18 +318,18 @@ export default function DataManagementPage() {
                 <div>
                   <h3 className="text-sm font-semibold flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    Bản xem trước hợp lệ (Schema v{preview.schemaVersion} • Protocol v{preview.protocolVersion})
+                    {t("Bản xem trước hợp lệ", "Valid Import Preview")} (Schema v{preview.schemaVersion} • Protocol v{preview.protocolVersion})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Nguồn: {preview.sourceSystem} • Xuất lúc: {preview.exportedAt}
+                    {t("Nguồn:", "Source:")} {preview.sourceSystem} • {t("Xuất lúc:", "Exported:")} {preview.exportedAt}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-xs">
                   <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                    +{preview.counts.create} Tạo mới
+                    +{preview.counts.create} {t("Tạo mới", "Create")}
                   </Badge>
                   <Badge className="bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    {preview.counts.duplicateIdentical} Trùng khớp (Bỏ qua)
+                    {preview.counts.duplicateIdentical} {t("Trùng khớp (Bỏ qua)", "Identical (Skip)")}
                   </Badge>
                   <Badge
                     className={
@@ -276,7 +338,7 @@ export default function DataManagementPage() {
                         : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
                     }
                   >
-                    {preview.counts.conflict} Xung đột
+                    {preview.counts.conflict} {t("Xung đột", "Conflict(s)")}
                   </Badge>
                 </div>
               </div>
@@ -287,7 +349,10 @@ export default function DataManagementPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                       <AlertTriangle className="h-4 w-4" />
-                      Bắt buộc xác nhận từng xung đột trước khi áp dụng (BR-011 / AC-027):
+                      {t(
+                        "Bắt buộc xác nhận từng xung đột trước khi áp dụng (BR-011 / AC-027):",
+                        "Resolve every conflict explicitly before applying (BR-011 / AC-027):",
+                      )}
                     </p>
                     <div className="flex gap-1.5">
                       <Button
@@ -301,7 +366,7 @@ export default function DataManagementPage() {
                           setResolutions(next);
                         }}
                       >
-                        Giữ tất cả bản cục bộ
+                        {t("Giữ tất cả bản cục bộ", "Keep All Local")}
                       </Button>
                       <Button
                         size="sm"
@@ -314,7 +379,7 @@ export default function DataManagementPage() {
                           setResolutions(next);
                         }}
                       >
-                        Ghi đè tất cả bằng bản nhập
+                        {t("Ghi đè tất cả bằng bản nhập", "Overwrite All")}
                       </Button>
                     </div>
                   </div>
@@ -345,7 +410,7 @@ export default function DataManagementPage() {
                                 }))
                               }
                             >
-                              Giữ bản cục bộ
+                              {t("Giữ bản cục bộ", "Keep Local")}
                             </Button>
                             <Button
                               size="sm"
@@ -361,7 +426,7 @@ export default function DataManagementPage() {
                                 }))
                               }
                             >
-                              Ghi đè
+                              {t("Ghi đè", "Overwrite")}
                             </Button>
                           </div>
                         </div>
@@ -373,13 +438,13 @@ export default function DataManagementPage() {
 
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => setPreview(null)}>
-                  Hủy bản xem trước
+                  {t("Hủy bản xem trước", "Cancel Preview")}
                 </Button>
                 <Button
                   disabled={applying || !allConflictsResolved}
                   onClick={() => void handleApplyImport()}
                 >
-                  Xác nhận & Áp dụng nhập dữ liệu
+                  {t("Xác nhận & Áp dụng nhập dữ liệu", "Confirm & Apply Import")}
                 </Button>
               </div>
             </div>
@@ -390,9 +455,17 @@ export default function DataManagementPage() {
       {/* DEMO DATA MANAGEMENT (Section 15 & AC-033) */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Quản lý bộ dữ liệu mẫu (DEMO)</CardTitle>
+          <CardTitle className="text-base">{t("Quản lý bộ dữ liệu mẫu (DEMO)", "DEMO Dataset Management")}</CardTitle>
           <CardDescription>
-            Dữ liệu DEMO được gắn cờ riêng (<code>is_demo: true</code>). Xóa dữ liệu DEMO chỉ gỡ bản ghi mẫu, giữ nguyên 100% dữ liệu thật của bạn.
+            {locale === "en" ? (
+              <>
+                Sample records are isolated with <code>is_demo: true</code>. Clearing DEMO data removes sample entries only and preserves 100% of your real records.
+              </>
+            ) : (
+              <>
+                Dữ liệu DEMO được gắn cờ riêng (<code>is_demo: true</code>). Xóa dữ liệu DEMO chỉ gỡ bản ghi mẫu, giữ nguyên 100% dữ liệu thật của bạn.
+              </>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
@@ -400,11 +473,11 @@ export default function DataManagementPage() {
             variant="outline"
             onClick={async () => {
               await WorkspaceRepository.initializeDemoWorkspace();
-              toast.success("Đã nạp bộ dữ liệu mẫu DEMO.");
+              toast.success(t("Đã nạp bộ dữ liệu mẫu DEMO.", "DEMO sample dataset loaded."));
             }}
           >
             <Sparkles className="h-4 w-4 text-indigo-600" />
-            Nạp bộ dữ liệu mẫu DEMO
+            {t("Nạp bộ dữ liệu mẫu DEMO", "Load DEMO Dataset")}
           </Button>
           {hasDemo && (
             <Button
@@ -412,12 +485,15 @@ export default function DataManagementPage() {
               onClick={async () => {
                 const { removedCount } = await WorkspaceRepository.clearDemoDataOnly();
                 toast.success(
-                  `Đã xóa ${removedCount} bản ghi DEMO. Dữ liệu thật vẫn an toàn.`,
+                  t(
+                    `Đã xóa ${removedCount} bản ghi DEMO. Dữ liệu thật vẫn an toàn.`,
+                    `Removed ${removedCount} DEMO record(s). Your real data is safe.`,
+                  ),
                 );
               }}
             >
               <Trash2 className="h-4 w-4" />
-              Xóa riêng dữ liệu DEMO
+              {t("Xóa riêng dữ liệu DEMO", "Clear DEMO Data Only")}
             </Button>
           )}
         </CardContent>

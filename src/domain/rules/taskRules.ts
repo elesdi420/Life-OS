@@ -325,7 +325,9 @@ export function suggestDailyFocusTasks(
   timezone: string = DEFAULT_TIMEZONE,
   excludeTaskIds: Set<string> = new Set(),
   limit = 3,
+  locale: AppLocale = "vi",
 ): FocusSuggestion[] {
+  const isEn = locale === "en";
   const candidates = tasks.filter(
     (t) => isTaskOpen(t) && !excludeTaskIds.has(t.id),
   );
@@ -336,36 +338,36 @@ export function suggestDailyFocusTasks(
 
     if (isTaskOverdue(task, todayKey, timezone)) {
       score += 100;
-      reasons.push("Quá hạn");
+      reasons.push(isEn ? "Overdue" : "Quá hạn");
     } else if (isTaskDueToday(task, todayKey, timezone)) {
       score += 80;
-      reasons.push("Đến hạn hôm nay");
+      reasons.push(isEn ? "Due today" : "Đến hạn hôm nay");
     }
 
     const q = deriveQuadrant(task.importance, task.urgency);
     if (q === "Q1") {
       score += 50;
-      reasons.push("Q1 (Quan trọng & Khẩn cấp)");
+      reasons.push(isEn ? "Q1 (Important & Urgent)" : "Q1 (Quan trọng & Khẩn cấp)");
     } else if (q === "Q2") {
       score += 30;
-      reasons.push("Q2 (Quan trọng chiến lược)");
+      reasons.push(isEn ? "Q2 (Strategic & Important)" : "Q2 (Quan trọng chiến lược)");
     } else if (q === "Q3") {
       score += 15;
-      reasons.push("Q3 (Khẩn cấp)");
+      reasons.push(isEn ? "Q3 (Urgent)" : "Q3 (Khẩn cấp)");
     }
 
     score += PRIORITY_META[task.priority].weight;
     if (task.priority === "P0" || task.priority === "P1") {
-      reasons.push(`Ưu tiên ${task.priority}`);
+      reasons.push(isEn ? `Priority ${task.priority}` : `Ưu tiên ${task.priority}`);
     }
 
     if (task.status === "IN_PROGRESS") {
       score += 15;
-      reasons.push("Đang thực hiện");
+      reasons.push(isEn ? "In Progress" : "Đang thực hiện");
     }
 
     if (reasons.length === 0) {
-      reasons.push("Đang mở trong danh sách công việc");
+      reasons.push(isEn ? "Open in task registry" : "Đang mở trong danh sách công việc");
     }
 
     return { task, score, reasons };

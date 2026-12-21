@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.2] — 2026-12-21
+### Fixed & Commercial Readiness (Group B — `BL-001`, `BL-003`, `BL-004`, `BL-006`)
+- **100% EN/VI Internationalization Across Core Workspace (`BL-001`):** Localized `AppShell`, `CommandPalette`, `/dashboard`, `/tasks`, `/kanban`, `/matrix`, `/focus`, `/inbox`, `/calendar`, `/finance`, `/reviews`, `/approvals`, `/data`, `/settings`, `TaskFormModal`, and `JiraIssueDrawer` (plus deterministic rule-based focus suggestion reasons in `taskRules.ts`).
+- **Multi-Currency Ledger Isolation (`BL-003`):** Updated `calculateFinanceSummary()` in `src/domain/rules/financeRules.ts` to strictly scope and group account balances, confirmed/expected cash flows, and budgets per `account.currency` (`balancesByCurrency`, `hasMixedCurrencies`, `allAccountBalances`). Added a multi-currency switcher banner, per-account currency selector, and same-currency transfer guard in `/finance`, plus currency-scoped summaries in `/dashboard` and `/reviews`.
+- **Calendar Week-Start & Locale Fix (`BL-004`):** Added `getCalendarWeekdayHeaders()` and `buildCalendarMonthGrid()` in `src/lib/dates/index.ts` and updated `/calendar` to respect `profile.preferences.week_starts_on` (Monday vs Sunday) with EN/VI weekday headers.
+- **Founder Command Center Landing & Legal Pages (`BL-006`):** Repositioned `/` around the **Privacy-First Founder Command Center** positioning (Projects + Multi-Currency Cash Flow without bank logins + Human-Approved AI), aligned `/pricing` with `$12/mo • $99/yr • $89 Founding LTD (BYOK)` via **Polar.sh / Paddle**, and added bilingual public `/privacy` and `/terms` routes required for Google OAuth & MoR review.
+
 ## [4.3.1] — 2026-12-20
 ### Simplified & Refined (Group A Cleanup — `BL-002`, `BL-005`)
 - **Streamlined Sidebar & Optional Life Modules:** Hid `/career`, `/learning`, `/health`, `/life` from the main sidebar and Command Palette by default (`preferences.enable_life_modules`, auto-enabled only for `LIFE_RESET` persona and toggleable anytime in `/settings`).

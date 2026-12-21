@@ -33,6 +33,7 @@ import {
 } from "@/hooks/usePersonalOS";
 import {
   calculateTaskMetrics,
+  getModuleLabel,
   isTaskOpen,
   MODULE_META,
   QUADRANT_META,
@@ -80,8 +81,9 @@ export default function DashboardPage() {
 
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
-  const currency = profile?.currency ?? "VND";
-  const locale = resolveAppLocale(profile?.locale);
+  const profileCurrency = profile?.currency ?? "VND";
+  const locale = useMemo(() => resolveAppLocale(profile?.locale), [profile?.locale]);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
   const { monthStart, monthEnd } = useMemo(
     () => getMonthRange(new Date(), timezone),
@@ -95,6 +97,21 @@ export default function DashboardPage() {
     [tasks, todayKey, timezone],
   );
 
+  const activeAccountCurrencies = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          accounts
+            .filter((a) => a.archived_at === null)
+            .map((a) => (a.currency || "VND").toUpperCase()),
+        ),
+      ),
+    [accounts],
+  );
+  const displayCurrency = activeAccountCurrencies.includes(profileCurrency.toUpperCase())
+    ? profileCurrency.toUpperCase()
+    : (activeAccountCurrencies[0] ?? profileCurrency.toUpperCase());
+
   const financeSummary = useMemo(
     () =>
       calculateFinanceSummary({
@@ -105,8 +122,9 @@ export default function DashboardPage() {
         debts,
         periodStart: monthStart,
         periodEnd: monthEnd,
+        currency: displayCurrency,
       }),
-    [accounts, transactions, budgets, categories, debts, monthStart, monthEnd],
+    [accounts, transactions, budgets, categories, debts, monthStart, monthEnd, displayCurrency],
   );
 
   const pendingApprovals = useMemo(
@@ -136,12 +154,12 @@ export default function DashboardPage() {
 
   const chartData = useMemo(
     () => [
-      { name: "Q1 (Làm ngay)", code: "Q1", count: taskMetrics.quadrants.Q1.count, minutes: taskMetrics.quadrants.Q1.minutes },
-      { name: "Q2 (Lên lịch)", code: "Q2", count: taskMetrics.quadrants.Q2.count, minutes: taskMetrics.quadrants.Q2.minutes },
-      { name: "Q3 (Ủy quyền)", code: "Q3", count: taskMetrics.quadrants.Q3.count, minutes: taskMetrics.quadrants.Q3.minutes },
-      { name: "Q4 (Loại bỏ)", code: "Q4", count: taskMetrics.quadrants.Q4.count, minutes: taskMetrics.quadrants.Q4.minutes },
+      { name: locale === "en" ? "Q1 (Do)" : "Q1 (Làm ngay)", code: "Q1", count: taskMetrics.quadrants.Q1.count, minutes: taskMetrics.quadrants.Q1.minutes },
+      { name: locale === "en" ? "Q2 (Schedule)" : "Q2 (Lên lịch)", code: "Q2", count: taskMetrics.quadrants.Q2.count, minutes: taskMetrics.quadrants.Q2.minutes },
+      { name: locale === "en" ? "Q3 (Delegate)" : "Q3 (Ủy quyền)", code: "Q3", count: taskMetrics.quadrants.Q3.count, minutes: taskMetrics.quadrants.Q3.minutes },
+      { name: locale === "en" ? "Q4 (Eliminate)" : "Q4 (Loại bỏ)", code: "Q4", count: taskMetrics.quadrants.Q4.count, minutes: taskMetrics.quadrants.Q4.minutes },
     ],
-    [taskMetrics.quadrants],
+    [taskMetrics.quadrants, locale],
   );
 
   return (
@@ -175,14 +193,14 @@ export default function DashboardPage() {
         <Card>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Công việc đang mở</span>
+              <span>{t("Công việc đang mở", "Open Tasks")}</span>
               <Clock className="h-4 w-4 text-indigo-500" />
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
               {taskMetrics.openCount}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Tổng đang hoạt động: {taskMetrics.activeCount}
+              {t("Tổng đang hoạt động:", "Total active:")} {taskMetrics.activeCount}
             </p>
           </CardContent>
         </Card>
@@ -190,7 +208,7 @@ export default function DashboardPage() {
         <Card className={taskMetrics.overdueCount > 0 ? "border-red-300 dark:border-red-900/70" : ""}>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Quá hạn</span>
+              <span>{t("Quá hạn", "Overdue")}</span>
               <AlertCircle
                 className={`h-4 w-4 ${taskMetrics.overdueCount > 0 ? "text-red-500" : "text-slate-400"}`}
               />
@@ -205,7 +223,7 @@ export default function DashboardPage() {
               {taskMetrics.overdueCount}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Không tính DONE / Hủy / Lưu trữ
+              {t("Không tính DONE / Hủy / Lưu trữ", "Excludes DONE / Cancelled / Archived")}
             </p>
           </CardContent>
         </Card>
@@ -213,14 +231,14 @@ export default function DashboardPage() {
         <Card>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Đến hạn hôm nay</span>
+              <span>{t("Đến hạn hôm nay", "Due Today")}</span>
               <CalendarClock className="h-4 w-4 text-amber-500" />
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
               {taskMetrics.dueTodayCount}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Theo múi giờ {timezone}
+              {t("Theo múi giờ", "Timezone:")} {timezone}
             </p>
           </CardContent>
         </Card>
@@ -228,7 +246,7 @@ export default function DashboardPage() {
         <Card className={pendingApprovals.length > 0 ? "border-amber-300 dark:border-amber-900/70" : ""}>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Chờ phê duyệt</span>
+              <span>{t("Chờ phê duyệt", "Pending Approvals")}</span>
               <ShieldCheck className="h-4 w-4 text-amber-500" />
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
@@ -238,7 +256,7 @@ export default function DashboardPage() {
               href="/approvals"
               className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:underline dark:text-indigo-400"
             >
-              Mở Trung tâm Phê duyệt →
+              {t("Mở Trung tâm Phê duyệt →", "Open Approval Center →")}
             </Link>
           </CardContent>
         </Card>
@@ -246,16 +264,16 @@ export default function DashboardPage() {
         <Card className="col-span-2 lg:col-span-1">
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Tỷ lệ hoàn thành</span>
+              <span>{t("Tỷ lệ hoàn thành", "Completion Rate")}</span>
               <CheckCircle2 className="h-4 w-4 text-emerald-500" />
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
               {taskMetrics.completionRate !== null
                 ? `${taskMetrics.completionRate}%`
-                : "Chưa có dữ liệu"}
+                : t("Chưa có dữ liệu", "No data")}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Đã xong: {taskMetrics.doneCount} công việc
+              {t("Đã xong:", "Completed:")} {taskMetrics.doneCount} {t("công việc", "tasks")}
             </p>
           </CardContent>
         </Card>
@@ -266,14 +284,17 @@ export default function DashboardPage() {
         <Card className="lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between">
             <div>
-              <CardTitle>Top 3 Trọng tâm hôm nay</CardTitle>
+              <CardTitle>{t("Top 3 Trọng tâm hôm nay", "Top 3 Daily Focus")}</CardTitle>
               <CardDescription>
-                Giới hạn tối đa 3 công việc quan trọng nhất trong ngày (BR-006).
+                {t(
+                  "Giới hạn tối đa 3 công việc quan trọng nhất trong ngày (BR-006).",
+                  "Hard cap of 3 primary priorities per day (BR-006).",
+                )}
               </CardDescription>
             </div>
             <Link href="/focus">
               <Button variant="outline" size="sm">
-                Quản lý trọng tâm
+                {t("Quản lý trọng tâm", "Manage Focus")}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </Link>
@@ -282,11 +303,14 @@ export default function DashboardPage() {
             {focusTasks.length === 0 ? (
               <EmptyState
                 icon={<Target className="h-5 w-5" />}
-                title="Chưa chọn trọng tâm cho hôm nay"
-                description="Chọn tối đa 3 công việc cốt lõi để tập trung nguồn lực và giảm quá tải."
+                title={t("Chưa chọn trọng tâm cho hôm nay", "No Daily Focus selected yet")}
+                description={t(
+                  "Chọn tối đa 3 công việc cốt lõi để tập trung nguồn lực và giảm quá tải.",
+                  "Pick up to 3 core tasks to lock your focus and avoid context switching.",
+                )}
                 action={
                   <Link href="/focus">
-                    <Button size="sm">Chọn trọng tâm hôm nay</Button>
+                    <Button size="sm">{t("Chọn trọng tâm hôm nay", "Pick Today's Focus")}</Button>
                   </Link>
                 }
               />
@@ -306,7 +330,7 @@ export default function DashboardPage() {
                           <PriorityIcon priority={task.priority} />
                           <IssueKeyBadge displayId={task.display_id} onClick={() => setInspectTaskId(task.id)} />
                           <Badge className={MODULE_META[task.module].colorClass}>
-                            {MODULE_META[task.module].label}
+                            {getModuleLabel(task.module, locale)}
                           </Badge>
                           {task.is_demo && <DemoBadge />}
                         </div>
@@ -319,21 +343,21 @@ export default function DashboardPage() {
                         </button>
                         {task.next_action && (
                           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                            Bước tiếp theo: {task.next_action}
+                            {t("Bước tiếp theo:", "Next action:")} {task.next_action}
                           </p>
                         )}
                       </div>
                     </div>
                     <div className="text-right text-xs text-slate-500 shrink-0">
                       <div>
-                        Hạn:{" "}
+                        {t("Hạn:", "Due:")}{" "}
                         <span className="font-medium text-slate-700 dark:text-slate-300">
-                          {formatDateDisplay(task.due_at, { timezone, dateFormat })}
+                          {formatDateDisplay(task.due_at, { timezone, dateFormat, locale: profile?.locale })}
                         </span>
                       </div>
                       {task.estimated_minutes !== null && (
                         <div className="mt-0.5 tabular-nums">
-                          Ước tính: {task.estimated_minutes} phút
+                          {t("Ước tính:", "Est:")} {task.estimated_minutes} {t("phút", "min")}
                         </div>
                       )}
                     </div>
@@ -350,10 +374,13 @@ export default function DashboardPage() {
             <div>
               <CardTitle className="flex items-center gap-1.5">
                 <Wallet className="h-4 w-4 text-emerald-600" />
-                Tóm tắt Tài chính tháng này
+                {t("Tóm tắt Tài chính tháng này", "Monthly Cash Flow")} ({displayCurrency})
               </CardTitle>
               <CardDescription>
-                Số liệu ghi nhận cục bộ (không tính thu dự kiến & chuyển nội bộ).
+                {t(
+                  "Số liệu ghi nhận cục bộ (không tính thu dự kiến & chuyển nội bộ).",
+                  "Confirmed local records only (excludes expected inflows & internal transfers).",
+                )}
               </CardDescription>
             </div>
           </CardHeader>
@@ -361,56 +388,69 @@ export default function DashboardPage() {
             {!financeSummary.hasAccounts && !financeSummary.hasConfirmedTransactions ? (
               <EmptyState
                 icon={<Wallet className="h-5 w-5" />}
-                title="Chưa có dữ liệu tài chính"
-                description="Hệ thống không tự bịa số dư. Thêm tài khoản hoặc giao dịch đã xác nhận tại mục Tài chính."
+                title={t("Chưa có dữ liệu tài chính", "No financial records yet")}
+                description={t(
+                  "Hệ thống không tự bịa số dư. Thêm tài khoản hoặc giao dịch đã xác nhận tại mục Tài chính.",
+                  "Balances are never fabricated. Add an account or confirmed transaction in Finance Tracker.",
+                )}
                 action={
                   <Link href="/finance">
                     <Button size="sm" variant="outline">
-                      Mở Finance Tracker
+                      {t("Mở Finance Tracker", "Open Finance Tracker")}
                     </Button>
                   </Link>
                 }
               />
             ) : (
               <>
+                {financeSummary.hasMixedCurrencies && (
+                  <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    {t(
+                      `Đang hiển thị riêng đơn vị ${displayCurrency} (có ${financeSummary.currenciesPresent.join(", ")}).`,
+                      `Scoped strictly to ${displayCurrency} (${financeSummary.currenciesPresent.join(", ")} isolated).`,
+                    )}
+                  </p>
+                )}
                 <div className="rounded-2xl border border-slate-900/[0.06] bg-white/55 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.04] space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500">Số dư khả dụng (đã trừ dự phòng)</span>
+                    <span className="text-slate-500">
+                      {t("Số dư khả dụng (đã trừ dự phòng)", "Available Funds (excl. reserves)")}
+                    </span>
                   </div>
                   <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                    {formatVnd(financeSummary.totalAvailableFunds, { currency })}
+                    {formatVnd(financeSummary.totalAvailableFunds, { currency: displayCurrency, locale: profile?.locale })}
                   </p>
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Tổng số dư ghi nhận:</span>
+                    <span>{t("Tổng số dư ghi nhận:", "Recorded Balance:")}</span>
                     <span className="font-medium tabular-nums">
-                      {formatVnd(financeSummary.totalRecordedBalance, { currency })}
+                      {formatVnd(financeSummary.totalRecordedBalance, { currency: displayCurrency, locale: profile?.locale })}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Quỹ dự phòng tách riêng:</span>
+                    <span>{t("Quỹ dự phòng tách riêng:", "Reserved Funds:")}</span>
                     <span className="font-medium tabular-nums">
-                      {formatVnd(financeSummary.totalReservedFunds, { currency })}
+                      {formatVnd(financeSummary.totalReservedFunds, { currency: displayCurrency, locale: profile?.locale })}
                     </span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
-                    <span className="text-slate-500">Thu đã xác nhận</span>
+                    <span className="text-slate-500">{t("Thu đã xác nhận", "Confirmed Income")}</span>
                     <p className="mt-1 font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                      {formatVnd(financeSummary.totalConfirmedIncome, { currency })}
+                      {formatVnd(financeSummary.totalConfirmedIncome, { currency: displayCurrency, locale: profile?.locale })}
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
-                    <span className="text-slate-500">Chi đã xác nhận</span>
+                    <span className="text-slate-500">{t("Chi đã xác nhận", "Confirmed Expenses")}</span>
                     <p className="mt-1 font-semibold tabular-nums text-red-600 dark:text-red-400">
-                      {formatVnd(financeSummary.totalConfirmedExpenses, { currency })}
+                      {formatVnd(financeSummary.totalConfirmedExpenses, { currency: displayCurrency, locale: profile?.locale })}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-800">
-                  <span className="text-slate-500">Dòng tiền ròng (Confirmed)</span>
+                  <span className="text-slate-500">{t("Dòng tiền ròng (Confirmed)", "Net Cash Flow")}</span>
                   <span
                     className={`font-semibold tabular-nums ${
                       financeSummary.netCashFlow >= 0
@@ -418,19 +458,22 @@ export default function DashboardPage() {
                         : "text-red-600 dark:text-red-400"
                     }`}
                   >
-                    {formatVnd(financeSummary.netCashFlow, { currency, showSign: true })}
+                    {formatVnd(financeSummary.netCashFlow, { currency: displayCurrency, locale: profile?.locale, showSign: true })}
                   </span>
                 </div>
 
                 {financeSummary.unreconciledAccountsCount > 0 && (
                   <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                    Lưu ý: Có {financeSummary.unreconciledAccountsCount} tài khoản chưa đối soát nguồn ngoài.
+                    {t(
+                      `Lưu ý: Có ${financeSummary.unreconciledAccountsCount} tài khoản chưa đối soát nguồn ngoài.`,
+                      `Note: ${financeSummary.unreconciledAccountsCount} account(s) not yet manually reconciled.`,
+                    )}
                   </p>
                 )}
 
                 <Link href="/finance" className="block">
                   <Button variant="outline" size="sm" className="w-full">
-                    Xem chi tiết Tài chính
+                    {t("Xem chi tiết Tài chính", "Open Finance Details")}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Button>
                 </Link>
@@ -445,22 +488,25 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex-row items-center justify-between">
             <div>
-              <CardTitle>Phân bổ Ma trận Eisenhower</CardTitle>
+              <CardTitle>{t("Phân bổ Ma trận Eisenhower", "Eisenhower Distribution")}</CardTitle>
               <CardDescription>
-                Công việc đang mở theo 4 góc phần tư (suy dẫn tự động).
+                {t(
+                  "Công việc đang mở theo 4 góc phần tư (suy dẫn tự động).",
+                  "Open tasks derived automatically into Q1–Q4.",
+                )}
               </CardDescription>
             </div>
             <Link href="/matrix">
               <Button variant="ghost" size="sm">
-                Mở ma trận →
+                {t("Mở ma trận →", "Open Matrix →")}
               </Button>
             </Link>
           </CardHeader>
           <CardContent>
             {taskMetrics.openCount === 0 ? (
               <EmptyState
-                title="Chưa có công việc đang mở"
-                description="Tạo công việc mới để xem biểu đồ phân bổ Q1–Q4."
+                title={t("Chưa có công việc đang mở", "No open tasks")}
+                description={t("Tạo công việc mới để xem biểu đồ phân bổ Q1–Q4.", "Create a task to view Q1–Q4 distribution.")}
               />
             ) : (
               <>
@@ -470,7 +516,10 @@ export default function DashboardPage() {
                       <XAxis dataKey="code" tick={{ fontSize: 12 }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                       <Tooltip
-                        formatter={(val) => [`${val} công việc`, "Số lượng"]}
+                        formatter={(val) => [
+                          `${val} ${t("công việc", "tasks")}`,
+                          t("Số lượng", "Count"),
+                        ]}
                       />
                       <Bar dataKey="count" radius={[6, 6, 0, 0]}>
                         {chartData.map((entry, index) => (
@@ -491,7 +540,7 @@ export default function DashboardPage() {
                     >
                       <Badge className={QUADRANT_META[q].badgeClass}>{q}</Badge>
                       <span className="tabular-nums font-semibold">
-                        {taskMetrics.quadrants[q].count} việc
+                        {taskMetrics.quadrants[q].count} {t("việc", "tasks")}
                       </span>
                     </div>
                   ))}
@@ -504,41 +553,47 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex-row items-center justify-between">
             <div>
-              <CardTitle>Hạn chót sắp tới</CardTitle>
+              <CardTitle>{t("Hạn chót sắp tới", "Upcoming Deadlines")}</CardTitle>
               <CardDescription>
-                Các công việc đang mở có hạn chót rõ ràng (BR-005).
+                {t(
+                  "Các công việc đang mở có hạn chót rõ ràng (BR-005).",
+                  "Open tasks with explicit due dates (BR-005).",
+                )}
               </CardDescription>
             </div>
             <Link href="/tasks">
               <Button variant="ghost" size="sm">
-                Tất cả →
+                {t("Tất cả →", "All Tasks →")}
               </Button>
             </Link>
           </CardHeader>
           <CardContent>
             {upcomingDeadlines.length === 0 ? (
               <EmptyState
-                title="Không có hạn chót nào"
-                description="Các công việc chưa đặt hạn chót sẽ luôn giữ nguyên trạng thái chưa đặt."
+                title={t("Không có hạn chót nào", "No upcoming deadlines")}
+                description={t(
+                  "Các công việc chưa đặt hạn chót sẽ luôn giữ nguyên trạng thái chưa đặt.",
+                  "Tasks without due dates remain explicitly unset.",
+                )}
               />
             ) : (
               <ul className="space-y-2">
-                {upcomingDeadlines.map((t) => {
-                  const overdue = t.due_at !== null && t.due_at < todayKey;
+                {upcomingDeadlines.map((task) => {
+                  const overdue = task.due_at !== null && task.due_at < todayKey;
                   return (
                     <li
-                      key={t.id}
-                      onClick={() => setInspectTaskId(t.id)}
+                      key={task.id}
+                      onClick={() => setInspectTaskId(task.id)}
                       className="flex items-center justify-between gap-2 rounded-xl border border-slate-900/[0.07] bg-white/55 px-3 py-2 text-xs hover:border-[#007AFF]/40 transition-colors cursor-pointer dark:border-white/[0.08] dark:bg-white/[0.04]"
                     >
                       <div className="min-w-0">
                         <p className="truncate font-medium text-slate-900 dark:text-slate-100">
-                          {t.title}
+                          {task.title}
                         </p>
                         <div className="mt-0.5 flex items-center gap-1">
-                          <PriorityIcon priority={t.priority} className="h-3 w-3" />
+                          <PriorityIcon priority={task.priority} className="h-3 w-3" />
                           <span className="text-[11px] text-slate-500 font-mono">
-                            {t.display_id}
+                            {task.display_id}
                           </span>
                         </div>
                       </div>
@@ -549,7 +604,7 @@ export default function DashboardPage() {
                             : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 shrink-0"
                         }
                       >
-                        {formatDateDisplay(t.due_at, { timezone, dateFormat })}
+                        {formatDateDisplay(task.due_at, { timezone, dateFormat, locale: profile?.locale })}
                       </Badge>
                     </li>
                   );
@@ -564,23 +619,26 @@ export default function DashboardPage() {
             <div>
               <CardTitle className="flex items-center gap-1.5">
                 <Activity className="h-4 w-4 text-indigo-500" />
-                Hoạt động gần đây
+                {t("Hoạt động gần đây", "Recent Activity")}
               </CardTitle>
               <CardDescription>
-                Nhật ký kiểm toán cập nhật tự động (BR-018).
+                {t("Nhật ký kiểm toán cập nhật tự động (BR-018).", "Append-only audit trail (BR-018).")}
               </CardDescription>
             </div>
             <Link href="/activity">
               <Button variant="ghost" size="sm">
-                Xem đầy đủ →
+                {t("Xem đầy đủ →", "View All →")}
               </Button>
             </Link>
           </CardHeader>
           <CardContent>
             {auditLogs.length === 0 ? (
               <EmptyState
-                title="Chưa có hoạt động nào"
-                description="Mọi thay đổi công việc, tài chính và phê duyệt sẽ được ghi nhận tại đây."
+                title={t("Chưa có hoạt động nào", "No recent activity")}
+                description={t(
+                  "Mọi thay đổi công việc, tài chính và phê duyệt sẽ được ghi nhận tại đây.",
+                  "All task, finance, and approval updates are recorded here automatically.",
+                )}
               />
             ) : (
               <ul className="space-y-2">
@@ -594,7 +652,7 @@ export default function DashboardPage() {
                         {log.action}
                       </span>
                       <span className="text-[10px] text-slate-400 tabular-nums">
-                        {formatDateTimeDisplay(log.timestamp, { timezone, dateFormat })}
+                        {formatDateTimeDisplay(log.timestamp, { timezone, dateFormat, locale: profile?.locale })}
                       </span>
                     </div>
                     <p className="mt-0.5 text-slate-700 dark:text-slate-300 line-clamp-2">

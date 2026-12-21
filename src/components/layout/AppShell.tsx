@@ -87,7 +87,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [onbName, setOnbName] = useState("");
   const [onbPersona, setOnbPersona] = useState<PersonaKey>("SOLO_FOUNDER");
 
-  const isLandingPage = pathname === "/";
+  const isLandingPage =
+    pathname === "/" || pathname === "/privacy" || pathname === "/terms";
   const locale = resolveAppLocale(profile?.locale);
   const pendingApprovalCount = approvals.filter((a) => a.status === "PENDING").length;
   const unprocessedInboxCount = inboxItems.filter((i) => i.status === "UNPROCESSED").length;
@@ -446,7 +447,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 aria-label="Mở bảng lệnh nhanh"
               >
                 <Search className="h-3.5 w-3.5 text-[#007AFF] dark:text-[#409CFF]" />
-                <span className="hidden sm:inline">Spotlight tìm nhanh, ghi Inbox...</span>
+                <span className="hidden sm:inline">
+                  {tr(locale, "Spotlight tìm nhanh, ghi Inbox...", "Spotlight search, capture Inbox...")}
+                </span>
                 <kbd className="hidden md:inline rounded-full bg-slate-900/[0.06] px-1.5 py-0.5 text-[10px] font-mono dark:bg-white/[0.1]">
                   ⌘K
                 </kbd>
@@ -456,11 +459,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Button
                 size="sm"
                 onClick={() => setGlobalCreateOpen(true)}
-                title="Tạo công việc mới từ bất kỳ đâu (phím tắt C)"
+                title={tr(locale, "Tạo công việc mới từ bất kỳ đâu (phím tắt C)", "Create task from anywhere (shortcut C)")}
                 aria-label="Tạo nhanh công việc toàn cục"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Tạo</span>
+                <span className="hidden sm:inline">{tr(locale, "Tạo", "Create")}</span>
                 <kbd className="hidden md:inline rounded-full bg-white/20 px-1.5 text-[10px] font-mono">
                   C
                 </kbd>
@@ -475,7 +478,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:underline dark:text-amber-300 cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" />
-                    Xóa DEMO
+                    {tr(locale, "Xóa DEMO", "Clear DEMO")}
                   </button>
                 </div>
               )}
@@ -541,20 +544,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             !profile.preferences.local_storage_notice_acknowledged && (
               <AlertBanner
                 tone="warning"
-                title="Lưu ý lưu trữ cục bộ (Local-First MVP)"
+                title={tr(locale, "Lưu ý lưu trữ cục bộ (Local-First)", "Local-First Browser Storage Notice")}
                 action={
                   <Button size="sm" variant="outline" onClick={handleAcknowledgeNotice}>
-                    Đã hiểu
+                    {tr(locale, "Đã hiểu", "Got it")}
                   </Button>
                 }
               >
-                Dữ liệu hiện lưu cục bộ trong IndexedDB của trình duyệt này. Hãy sao lưu JSON định kỳ tại Quản lý dữ liệu và không lưu mật khẩu, khóa API hay tài liệu mật công ty.
+                {tr(
+                  locale,
+                  "Dữ liệu hiện lưu cục bộ trong IndexedDB của trình duyệt này. Hãy sao lưu JSON định kỳ tại Quản lý dữ liệu và không lưu mật khẩu, khóa API hay tài liệu mật công ty.",
+                  "Your data is stored locally in this browser's IndexedDB. Export JSON backups regularly under Sync & Data, and never store passwords, API keys, or restricted company records.",
+                )}
               </AlertBanner>
             )}
 
           {!ready ? (
             <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500">
-              Đang khởi tạo không gian Personal OS v4.0 Tahoe...
+              {tr(locale, "Đang khởi tạo không gian LifeOS Command...", "Initializing LifeOS Command workspace...")}
             </div>
           ) : (
             children

@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { Task } from "@/domain/entities/types";
-import { isTaskActive, MODULE_META } from "@/domain/rules/taskRules";
+import { getModuleLabel, isTaskActive, MODULE_META } from "@/domain/rules/taskRules";
 import {
   useFinanceData,
   useModuleEntries,
@@ -11,11 +11,14 @@ import {
   useUserProfile,
 } from "@/hooks/usePersonalOS";
 import {
+  buildCalendarMonthGrid,
   DEFAULT_TIMEZONE,
   formatDateDisplay,
+  getCalendarWeekdayHeaders,
   getDateKeyInTimezone,
 } from "@/lib/dates";
 import { formatVnd } from "@/lib/currency";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import {
   Badge,
   Button,
@@ -33,41 +36,18 @@ import {
   PriorityIcon,
 } from "@/components/tasks/JiraIssueDrawer";
 
-const WEEKDAY_HEADERS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-
-function buildMonthGrid(year: number, monthIndex: number): Array<{ dateKey: string; inMonth: boolean; dayNum: number; weekday: number }> {
-  const first = new Date(Date.UTC(year, monthIndex, 1));
-  const firstDow = first.getUTCDay(); // 0=Sun..6=Sat
-  const offset = firstDow === 0 ? 6 : firstDow - 1; // Monday = 0
-  const start = new Date(Date.UTC(year, monthIndex, 1 - offset));
-
-  const cells = [];
-  for (let i = 0; i < 42; i += 1) {
-    const d = new Date(start);
-    d.setUTCDate(start.getUTCDate() + i);
-    const y = d.getUTCFullYear();
-    const m = d.getUTCMonth();
-    const day = d.getUTCDate();
-    const dow = d.getUTCDay();
-    cells.push({
-      dateKey: `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-      inMonth: m === monthIndex,
-      dayNum: day,
-      weekday: dow === 0 ? 7 : dow, // 1=Mon..7=Sun
-    });
-  }
-  return cells;
-}
-
 export default function CalendarPage() {
   const profile = useUserProfile();
   const tasks = useTasks();
   const { debts, goals } = useFinanceData();
   const moduleEntries = useModuleEntries();
 
+  const locale = useMemo(() => resolveAppLocale(profile?.locale), [profile?.locale]);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
   const currency = profile?.currency ?? "VND";
+  const weekStartsOn = profile?.preferences.week_starts_on ?? 1;
   const workDays = profile?.working_schedule.days ?? [1, 2, 3, 4, 5, 6];
   const workHours = `${profile?.working_schedule.start_time ?? "08:30"}–${profile?.working_schedule.end_time ?? "17:30"}`;
 
@@ -81,7 +61,15 @@ export default function CalendarPage() {
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
 
-  const cells = useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
+  const weekdayHeaders = useMemo(
+    () => getCalendarWeekdayHeaders(locale, weekStartsOn),
+    [locale, weekStartsOn],
+  );
+
+  const cells = useMemo(
+    () => buildCalendarMonthGrid(viewYear, viewMonth, weekStartsOn),
+    [viewYear, viewMonth, weekStartsOn],
+  );
 
   const eventsByDate = useMemo(() => {
     const map = new Map<
@@ -102,8 +90,8 @@ export default function CalendarPage() {
       return bucket;
     };
 
-    for (const t of tasks) {
-      if (isTaskActive(t) && t.due_at) ensure(t.due_at.slice(0, 10)).tasks.push(t);
+    for (const task of tasks) {
+      if (isTaskActive(task) && task.due_at) ensure(task.due_at.slice(0, 10)).tasks.push(task);
     }
     for (const d of debts) {
       if (d.status !== "PAID" && d.due_date) ensure(d.due_date).debts.push(d);
@@ -130,28 +118,49 @@ export default function CalendarPage() {
     setViewMonth(next.getUTCMonth());
   };
 
-  const monthTitle = `Tháng ${viewMonth + 1}/${viewYear}`;
+  const monthTitle =
+    locale === "en"
+      ? new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+          new Date(Date.UTC(viewYear, viewMonth, 1)),
+        )
+      : `Tháng ${viewMonth + 1}/${viewYear}`;
+
   const selectedCell = cells.find((c) => c.dateKey === selectedDate);
   const isWorkDay = selectedCell ? workDays.includes(selectedCell.weekday) : true;
+  const weekStartLabel =
+    weekStartsOn === 0 ? t("Chủ nhật", "Sunday") : t("Thứ 2", "Monday");
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Lịch điều hành — Calendar
+            {t("Lịch điều hành — Calendar", "Operations Calendar")}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Tổng hợp hạn chót công việc, lịch trả góp, mục tiêu & nhật ký hoạt động theo múi giờ {timezone} (bắt đầu từ Thứ 2).
+            {t(
+              `Tổng hợp hạn chót công việc, lịch trả góp, mục tiêu & nhật ký theo múi giờ ${timezone} (tuần bắt đầu từ ${weekStartLabel}).`,
+              `Unified task deadlines, debt due dates, milestones & logs in ${timezone} (week starts on ${weekStartLabel}).`,
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" onClick={() => shiftMonth(-1)} aria-label="Tháng trước">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => shiftMonth(-1)}
+            aria-label={t("Tháng trước", "Previous month")}
+          >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="min-w-28 text-center text-sm font-semibold">{monthTitle}</span>
-          <Button variant="outline" size="icon" onClick={() => shiftMonth(1)} aria-label="Tháng sau">
+          <span className="min-w-32 text-center text-sm font-semibold">{monthTitle}</span>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => shiftMonth(1)}
+            aria-label={t("Tháng sau", "Next month")}
+          >
             <ChevronRight className="h-4 w-4" />
           </Button>
           <Button
@@ -163,7 +172,7 @@ export default function CalendarPage() {
               setSelectedDate(todayKey);
             }}
           >
-            Hôm nay
+            {t("Hôm nay", "Today")}
           </Button>
           <Button
             size="sm"
@@ -173,7 +182,7 @@ export default function CalendarPage() {
             }}
           >
             <Plus className="h-4 w-4" />
-            Thêm việc
+            {t("Thêm việc", "New Task")}
           </Button>
         </div>
       </div>
@@ -183,7 +192,7 @@ export default function CalendarPage() {
         <Card className="lg:col-span-2">
           <CardContent className="p-3 sm:p-4">
             <div className="grid grid-cols-7 gap-1 mb-1">
-              {WEEKDAY_HEADERS.map((h) => (
+              {weekdayHeaders.map((h) => (
                 <div key={h} className="py-1 text-center text-xs font-semibold text-slate-500">
                   {h}
                 </div>
@@ -228,17 +237,17 @@ export default function CalendarPage() {
                       )}
                     </div>
                     <div className="space-y-0.5 overflow-hidden">
-                      {bucket?.tasks.slice(0, 2).map((t) => (
+                      {bucket?.tasks.slice(0, 2).map((task) => (
                         <p
-                          key={t.id}
+                          key={task.id}
                           className="truncate rounded bg-indigo-100/80 px-1 text-[10px] text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
                         >
-                          {t.title}
+                          {task.title}
                         </p>
                       ))}
                       {(bucket?.debts.length ?? 0) > 0 && (
                         <p className="truncate rounded bg-amber-100/90 px-1 text-[10px] text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                          Hạn nợ ({bucket?.debts.length})
+                          {t("Hạn nợ", "Debt due")} ({bucket?.debts.length})
                         </p>
                       )}
                     </div>
@@ -253,34 +262,45 @@ export default function CalendarPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">
-              Ngày {formatDateDisplay(selectedDate, { timezone, dateFormat })}
+              {t("Ngày", "Date")}{" "}
+              {formatDateDisplay(selectedDate, {
+                timezone,
+                dateFormat,
+                locale: profile?.locale,
+              })}
             </CardTitle>
             <CardDescription>
-              {isWorkDay ? `Ngày làm việc mặc định: ${workHours}` : "Ngày nghỉ theo lịch mặc định"}
+              {isWorkDay
+                ? t(`Ngày làm việc mặc định: ${workHours}`, `Working hours: ${workHours}`)
+                : t("Ngày nghỉ theo lịch mặc định", "Non-working day per schedule")}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
             <div>
               <p className="font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Công việc đến hạn ({selectedBucket.tasks.length})
+                {t("Công việc đến hạn", "Tasks due")} ({selectedBucket.tasks.length})
               </p>
               {selectedBucket.tasks.length === 0 ? (
-                <p className="text-slate-400">Không có công việc đến hạn ngày này.</p>
+                <p className="text-slate-400">
+                  {t("Không có công việc đến hạn ngày này.", "No tasks due on this day.")}
+                </p>
               ) : (
                 <div className="space-y-2">
-                  {selectedBucket.tasks.map((t) => (
+                  {selectedBucket.tasks.map((task) => (
                     <div
-                      key={t.id}
-                      onClick={() => setInspectTaskId(t.id)}
+                      key={task.id}
+                      onClick={() => setInspectTaskId(task.id)}
                       className="w-full rounded-2xl border border-slate-900/[0.07] bg-white/60 p-2.5 text-left hover:border-[#007AFF]/50 transition-colors dark:border-white/[0.08] dark:bg-white/[0.04] cursor-pointer"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <PriorityIcon priority={t.priority} />
-                        <IssueKeyBadge displayId={t.display_id} onClick={() => setInspectTaskId(t.id)} />
-                        <Badge className={MODULE_META[t.module].colorClass}>{MODULE_META[t.module].label}</Badge>
-                        {t.is_demo && <DemoBadge />}
+                        <PriorityIcon priority={task.priority} />
+                        <IssueKeyBadge displayId={task.display_id} onClick={() => setInspectTaskId(task.id)} />
+                        <Badge className={MODULE_META[task.module].colorClass}>
+                          {getModuleLabel(task.module, locale)}
+                        </Badge>
+                        {task.is_demo && <DemoBadge />}
                       </div>
-                      <p className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{t.title}</p>
+                      <p className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{task.title}</p>
                     </div>
                   ))}
                 </div>
@@ -290,13 +310,13 @@ export default function CalendarPage() {
             {selectedBucket.debts.length > 0 && (
               <div>
                 <p className="font-semibold text-amber-700 dark:text-amber-300 mb-1.5">
-                  Hạn thanh toán nợ ({selectedBucket.debts.length})
+                  {t("Hạn thanh toán nợ", "Debt installments due")} ({selectedBucket.debts.length})
                 </p>
                 {selectedBucket.debts.map((d) => (
                   <div key={d.id} className="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 dark:border-amber-900 dark:bg-amber-950/30">
                     <p className="font-semibold">{d.creditor}</p>
                     <p className="tabular-nums text-slate-600 dark:text-slate-400">
-                      Dư nợ: {formatVnd(d.outstanding_amount, { currency })}
+                      {t("Dư nợ", "Balance")}: {formatVnd(d.outstanding_amount, { currency, locale: profile?.locale })}
                     </p>
                   </div>
                 ))}
@@ -306,7 +326,7 @@ export default function CalendarPage() {
             {selectedBucket.entries.length > 0 && (
               <div>
                 <p className="font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Nhật ký phân hệ ({selectedBucket.entries.length})
+                  {t("Nhật ký phân hệ", "Module entries")} ({selectedBucket.entries.length})
                 </p>
                 <div className="space-y-1.5">
                   {selectedBucket.entries.map((e) => (
@@ -322,7 +342,7 @@ export default function CalendarPage() {
             {selectedBucket.goals.length > 0 && (
               <div>
                 <p className="font-semibold text-emerald-700 dark:text-emerald-300 mb-1.5">
-                  Ngày đích mục tiêu ({selectedBucket.goals.length})
+                  {t("Ngày đích mục tiêu", "Goal target dates")} ({selectedBucket.goals.length})
                 </p>
                 {selectedBucket.goals.map((g) => (
                   <div key={g.id} className="rounded-lg border border-emerald-200 p-2 dark:border-emerald-900">

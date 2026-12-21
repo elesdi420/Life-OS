@@ -27,9 +27,21 @@ export interface BudgetUtilizationSummary {
   isOverBudget: boolean;
 }
 
+export interface CurrencyBalanceBucket {
+  currency: string;
+  recordedBalance: number;
+  reservedFunds: number;
+  availableFunds: number;
+  accountCount: number;
+}
+
 export interface FinanceSummary {
   hasAccounts: boolean;
   hasConfirmedTransactions: boolean;
+  effectiveCurrency: string | null;
+  currenciesPresent: string[];
+  hasMixedCurrencies: boolean;
+  balancesByCurrency: CurrencyBalanceBucket[];
   totalConfirmedIncome: number;
   totalConfirmedExpenses: number;
   netCashFlow: number;
@@ -42,6 +54,7 @@ export interface FinanceSummary {
   upcomingDebtTotal: number;
   activeDebtCount: number;
   accountBalances: AccountBalanceSummary[];
+  allAccountBalances: AccountBalanceSummary[];
   budgetUtilizations: BudgetUtilizationSummary[];
 }
 
@@ -116,6 +129,7 @@ export function calculateFinanceSummary(params: {
   debts: Debt[];
   periodStart?: string;
   periodEnd?: string;
+  currency?: string;
 }): FinanceSummary {
   const {
     accounts,
@@ -125,12 +139,60 @@ export function calculateFinanceSummary(params: {
     debts,
     periodStart,
     periodEnd,
+    currency,
   } = params;
 
   const activeAccounts = accounts.filter((a) => a.archived_at === null);
-  const accountBalances = activeAccounts.map((acc) =>
+  const allAccountBalances = activeAccounts.map((acc) =>
     calculateAccountBalance(acc, transactions),
   );
+
+  // Group active account balances strictly by currency (BL-003: never sum mixed minor units)
+  const bucketMap = new Map<string, CurrencyBalanceBucket>();
+  for (const item of allAccountBalances) {
+    const code = (item.account.currency || "VND").toUpperCase();
+    const existing = bucketMap.get(code);
+    if (existing) {
+      existing.recordedBalance += item.recordedBalance;
+      existing.reservedFunds += item.reservedAmount;
+      existing.availableFunds += item.availableBalance;
+      existing.accountCount += 1;
+    } else {
+      bucketMap.set(code, {
+        currency: code,
+        recordedBalance: item.recordedBalance,
+        reservedFunds: item.reservedAmount,
+        availableFunds: item.availableBalance,
+        accountCount: 1,
+      });
+    }
+  }
+
+  const balancesByCurrency = Array.from(bucketMap.values()).sort((a, b) =>
+    a.currency.localeCompare(b.currency),
+  );
+  const currenciesPresent = balancesByCurrency.map((b) => b.currency);
+  const hasMixedCurrencies = currenciesPresent.length > 1;
+  const effectiveCurrency = currency
+    ? currency.toUpperCase()
+    : (currenciesPresent[0] ?? null);
+
+  const accountBalances = effectiveCurrency
+    ? allAccountBalances.filter(
+        (item) => (item.account.currency || "VND").toUpperCase() === effectiveCurrency,
+      )
+    : allAccountBalances;
+
+  const accountCurrencyById = new Map<string, string>(
+    accounts.map((a) => [a.id, (a.currency || "VND").toUpperCase()]),
+  );
+
+  const scopedTransactions = effectiveCurrency
+    ? transactions.filter((tx) => {
+        const srcCurrency = accountCurrencyById.get(tx.account_id);
+        return !srcCurrency || srcCurrency === effectiveCurrency;
+      })
+    : transactions;
 
   const inPeriod = (dateKey: string) => {
     if (periodStart && dateKey < periodStart) return false;
@@ -144,7 +206,7 @@ export function calculateFinanceSummary(params: {
   let totalExpectedExpenses = 0;
   let hasConfirmedTransactions = false;
 
-  for (const tx of transactions) {
+  for (const tx of scopedTransactions) {
     if (!inPeriod(tx.transaction_date)) continue;
     if (tx.status === "CANCELLED") continue;
     // BR-008: Internal transfers never count as income or expense
@@ -167,7 +229,7 @@ export function calculateFinanceSummary(params: {
     }
   }
 
-  const hasAccounts = activeAccounts.length > 0;
+  const hasAccounts = accountBalances.length > 0;
   const totalRecordedBalance = hasAccounts
     ? accountBalances.reduce((sum, item) => sum + item.recordedBalance, 0)
     : null;
@@ -179,8 +241,8 @@ export function calculateFinanceSummary(params: {
       ? totalRecordedBalance - totalReservedFunds
       : null;
 
-  const unreconciledAccountsCount = activeAccounts.filter(
-    (a) => a.reconciliation_status !== "RECONCILED",
+  const unreconciledAccountsCount = accountBalances.filter(
+    (item) => item.account.reconciliation_status !== "RECONCILED",
   ).length;
 
   const activeDebts = debts.filter((d) => d.status !== "PAID");
@@ -196,7 +258,7 @@ export function calculateFinanceSummary(params: {
     .map((budget) => {
       const cat = categoryMap.get(budget.category_id);
       let spentAmount = 0;
-      for (const tx of transactions) {
+      for (const tx of scopedTransactions) {
         if (
           tx.status === "CONFIRMED" &&
           tx.transaction_type === "EXPENSE" &&
@@ -227,6 +289,10 @@ export function calculateFinanceSummary(params: {
   return {
     hasAccounts,
     hasConfirmedTransactions,
+    effectiveCurrency,
+    currenciesPresent,
+    hasMixedCurrencies,
+    balancesByCurrency,
     totalConfirmedIncome,
     totalConfirmedExpenses,
     netCashFlow: totalConfirmedIncome - totalConfirmedExpenses,
@@ -239,6 +305,7 @@ export function calculateFinanceSummary(params: {
     upcomingDebtTotal,
     activeDebtCount: activeDebts.length,
     accountBalances,
+    allAccountBalances,
     budgetUtilizations,
   };
 }

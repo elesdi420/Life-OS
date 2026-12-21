@@ -33,15 +33,15 @@
 ## 2. Backlog Ưu Tiên Triển Khai
 
 ### P0 — Sửa Lỗi Chí Mạng & Dọn Gọn Trước Khi Mở Beta Quốc Tế
-* **`BL-001` — Phủ kín i18n EN/VI 100% các trang cốt lõi:** Dịch đầy đủ nội dung `/dashboard`, `/tasks`, `/kanban`, `/matrix`, `/focus`, `/inbox`, `/finance`, `/reviews`, `/approvals`, `/agents`, `/data`, `/settings`, `TaskFormModal`, `JiraIssueDrawer` (hiện mới có 6 file dùng `resolveAppLocale`).
+* **`BL-001` [x DONE v4.3.2] — Phủ kín i18n EN/VI 100% các trang cốt lõi:** Đã dịch đầy đủ nội dung EN/VI trên `AppShell`, `CommandPalette`, `/dashboard`, `/tasks`, `/kanban`, `/matrix`, `/focus`, `/inbox`, `/calendar`, `/finance`, `/reviews`, `/approvals`, `/data`, `/settings`, `TaskFormModal`, và `JiraIssueDrawer`.
 * **`BL-002` [x DONE v4.3.1] — Xóa hoàn toàn `LemonSqueezy` & cập nhật MoR sang `Polar.sh / Paddle`:** Đã cập nhật `src/app/page.tsx`, `src/app/pricing/page.tsx`, `src/app/integrations/page.tsx`, `supabase/migrations/0001_initial_schema.sql`.
-* **`BL-003` — Sửa bug cộng gộp đa tiền tệ trong Finance (`financeRules.ts`):** Phân tách hoặc lọc tổng số dư / thu chi theo đúng `account.currency`, hiển thị cảnh báo rõ nếu workspace có nhiều tài khoản khác loại tiền tệ (`USD` vs `VND`) thay vì cộng thô số nguyên minor-unit lẫn nhau.
-* **`BL-004` — Sửa bug `Calendar` (`src/app/calendar/page.tsx`):** Tôn trọng `profile.preferences.week_starts_on` (Thứ 2 vs Chủ nhật) và dịch tiêu đề thứ theo EN/VI.
+* **`BL-003` [x DONE v4.3.2] — Sửa bug cộng gộp đa tiền tệ trong Finance (`financeRules.ts` & `/finance`):** Đã tách biệt hoàn toàn số dư, thu/chi, ngân sách theo từng `account.currency` (`balancesByCurrency`, `hasMixedCurrencies`, `allAccountBalances`), bổ sung bộ lọc tiền tệ và chọn tiền tệ khi tạo tài khoản, cấm chuyển khoản nội bộ chéo tiền tệ.
+* **`BL-004` [x DONE v4.3.2] — Sửa bug `Calendar` (`src/app/calendar/page.tsx` & `src/lib/dates/index.ts`):** Đã tôn trọng `profile.preferences.week_starts_on` (Thứ 2 vs Chủ nhật) qua `getCalendarWeekdayHeaders` / `buildCalendarMonthGrid` và dịch tiêu đề thứ theo EN/VI.
 * **`BL-005` [x DONE v4.3.1] — Thu gọn Sidebar & Gộp tính năng:**
   * Đã ẩn mặc định `/career`, `/learning`, `/health`, `/life` bằng `preferences.enable_life_modules` (tự bật cho Persona `LIFE_RESET`, bật/tắt tùy ý tại `/settings`).
   * Đã chuyển **Recurring Subscriptions (Đăng ký định kỳ)** sang tab mới trong `/finance` với đầy đủ CRUD.
   * Đã gỡ `/integrations` khỏi sidebar, chuyển hướng `/integrations` → `/settings#integrations` và gộp gọn trong `/settings`.
-* **`BL-006` — Định vị lại Landing `/` & bổ sung Pháp lý (`/privacy`, `/terms`):** Tập trung 1 mũi nhọn **Privacy-First Founder Command Center** (Projects + Multi-Currency Cashflow + Human-Approved AI), thêm trang `/privacy` và `/terms` để đủ điều kiện duyệt Google OAuth & Polar.sh / Paddle.
+* **`BL-006` [x DONE v4.3.2] — Định vị lại Landing `/` & bổ sung Pháp lý (`/privacy`, `/terms`):** Đã định vị lại `/` theo mũi nhọn **Privacy-First Founder Command Center** (Projects + Multi-Currency Cashflow + Human-Approved AI), cập nhật bảng giá `$12/mo • $99/yr • $89 Founding LTD (BYOK)` qua Polar.sh / Paddle và tạo `/privacy`, `/terms` song ngữ EN/VI.
 
 ### P1 — Tính Năng Tạo Lý Do Trả Tiền & Giữ Chân (Local-First + Bridge)
 * **`BL-007` — Smart CSV / Excel Statement Importer trong `/finance`:** Cho phép kéo thả file CSV sao kê (Wise, Payoneer, ngân hàng VN, Polar/Stripe), map cột, xem trước chống trùng và nhập hàng loạt hoàn toàn cục bộ.

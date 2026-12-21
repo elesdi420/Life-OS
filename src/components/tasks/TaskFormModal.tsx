@@ -25,11 +25,16 @@ import {
 } from "@/domain/schemas";
 import {
   deriveQuadrant,
+  getModuleLabel,
+  getPriorityLabel,
+  getQuadrantText,
+  getStatusLabel,
   MODULE_META,
   PRIORITY_META,
   QUADRANT_META,
   STATUS_META,
 } from "@/domain/rules/taskRules";
+import { type AppLocale, resolveAppLocale, tr } from "@/lib/i18n";
 import { TaskRepository } from "@/lib/repositories";
 import {
   useAgents,
@@ -51,7 +56,7 @@ import {
 
 const taskFormSchema = z.object({
   display_id: z.string().trim().max(64).optional(),
-  title: z.string().trim().min(2, "Tiêu đề tối thiểu 2 ký tự.").max(200),
+  title: z.string().trim().min(2, "Tiêu đề tối thiểu 2 ký tự / Title must be at least 2 characters.").max(200),
   description: z.string().max(4000).optional(),
   module: taskModuleSchema,
   scope: dataScopeSchema,
@@ -87,6 +92,8 @@ export function TaskFormModal(props: {
 }) {
   const { open, onClose, task } = props;
   const profile = useUserProfile();
+  const locale = resolveAppLocale(profile?.locale);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const effectiveModule =
     props.defaultModule ?? profile?.preferences.default_task_module ?? "COMMAND";
   const effectivePriority =
@@ -96,14 +103,22 @@ export function TaskFormModal(props: {
     <Modal
       open={open}
       onClose={onClose}
-      title={task ? `Chỉnh sửa công việc ${task.display_id}` : "Tạo công việc mới"}
-      description="Tuân thủ BR-001–BR-005 & BR-013 (Góc phần tư Eisenhower tự động suy ra từ Quan trọng & Khẩn cấp)."
+      title={
+        task
+          ? t(`Chỉnh sửa công việc ${task.display_id}`, `Edit Task ${task.display_id}`)
+          : t("Tạo công việc mới", "Create New Task")
+      }
+      description={t(
+        "Tuân thủ BR-001–BR-005 & BR-013 (Góc phần tư Eisenhower tự động suy ra từ Quan trọng & Khẩn cấp).",
+        "Enforces BR-001–BR-005 & BR-013 (Eisenhower quadrant is derived automatically from Importance & Urgency).",
+      )}
       maxWidthClass="max-w-2xl"
     >
       {open && (
         <TaskFormInner
           key={`${task?.id ?? "new"}-${task?.revision ?? 0}-${effectiveModule}-${effectivePriority}-${props.defaultImportance ?? ""}-${props.defaultUrgency ?? ""}-${props.defaultStatus ?? ""}-${props.defaultProjectId ?? ""}`}
           {...props}
+          locale={locale}
           defaultModule={effectiveModule}
           defaultPriority={effectivePriority}
         />
@@ -115,6 +130,7 @@ export function TaskFormModal(props: {
 function TaskFormInner({
   onClose,
   task,
+  locale,
   defaultModule = "COMMAND",
   defaultPriority = "P2",
   defaultImportance = "HIGH",
@@ -125,6 +141,7 @@ function TaskFormInner({
   open: boolean;
   onClose: () => void;
   task?: Task | null;
+  locale: AppLocale;
   defaultModule?: TaskModule;
   defaultPriority?: TaskPriority;
   defaultImportance?: ImportanceLevel;
@@ -132,6 +149,7 @@ function TaskFormInner({
   defaultStatus?: TaskStatus;
   defaultProjectId?: string | null;
 }) {
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const agents = useAgents();
   const approvals = useApprovals();
   const projects = useProjectSpaces();
@@ -205,6 +223,7 @@ function TaskFormInner({
     watchUrgency ?? "LOW",
   );
   const quadrantMeta = QUADRANT_META[derivedQ];
+  const quadrantText = getQuadrantText(derivedQ, locale);
 
   const taskDeps = task
     ? allDependencies.filter((d) => d.task_id === task.id)
@@ -216,7 +235,12 @@ function TaskFormInner({
     if (values.estimated_minutes && values.estimated_minutes.trim() !== "") {
       const parsed = Number(values.estimated_minutes.trim());
       if (!Number.isInteger(parsed) || parsed <= 0) {
-        setSubmitError("Thời lượng ước tính phải là số nguyên dương (phút).");
+        setSubmitError(
+          t(
+            "Thời lượng ước tính phải là số nguyên dương (phút).",
+            "Estimated duration must be a positive integer (minutes).",
+          ),
+        );
         return;
       }
       estMinutes = parsed;
@@ -246,7 +270,7 @@ function TaskFormInner({
           approval_id: values.approval_id || null,
           project_id: values.project_id || null,
         });
-        toast.success(`Đã cập nhật công việc ${task.display_id}.`);
+        toast.success(t(`Đã cập nhật công việc ${task.display_id}.`, `Updated task ${task.display_id}.`));
       } else {
         const created = await TaskRepository.create({
           display_id: values.display_id?.trim() || undefined,
@@ -271,12 +295,12 @@ function TaskFormInner({
           project_id: values.project_id || null,
           is_demo: false,
         });
-        toast.success(`Đã tạo công việc ${created.display_id}.`);
+        toast.success(t(`Đã tạo công việc ${created.display_id}.`, `Created task ${created.display_id}.`));
       }
       onClose();
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Không thể lưu công việc.";
+        err instanceof Error ? err.message : t("Không thể lưu công việc.", "Could not save task.");
       setSubmitError(msg);
       toast.error(msg);
     }
@@ -287,9 +311,9 @@ function TaskFormInner({
     try {
       await TaskRepository.addDependency(task.id, depTargetId, depType);
       setDepTargetId("");
-      toast.success("Đã thêm liên kết phụ thuộc.");
+      toast.success(t("Đã thêm liên kết phụ thuộc.", "Dependency added."));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể thêm phụ thuộc.");
+      toast.error(err instanceof Error ? err.message : t("Không thể thêm phụ thuộc.", "Could not add dependency."));
     }
   };
 
@@ -307,10 +331,10 @@ function TaskFormInner({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-2">
-            <Label htmlFor="task-title">Tiêu đề công việc *</Label>
+            <Label htmlFor="task-title">{t("Tiêu đề công việc *", "Task Title *")}</Label>
             <Input
               id="task-title"
-              placeholder="Ví dụ: Rà soát ngân sách tháng 12"
+              placeholder={t("Ví dụ: Rà soát ngân sách tháng 12", "e.g. Ship v1.0 pricing page")}
               {...register("title")}
             />
             {errors.title && (
@@ -318,7 +342,7 @@ function TaskFormInner({
             )}
           </div>
           <div>
-            <Label htmlFor="task-display-id">Mã hiển thị (tự sinh nếu trống)</Label>
+            <Label htmlFor="task-display-id">{t("Mã hiển thị (tự sinh nếu trống)", "Display Key (auto if blank)")}</Label>
             <Input
               id="task-display-id"
               placeholder="MODULE-YYYYMMDD-NNN"
@@ -329,45 +353,45 @@ function TaskFormInner({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div>
-            <Label htmlFor="task-module">Phân hệ</Label>
+            <Label htmlFor="task-module">{t("Phân hệ", "Module")}</Label>
             <Select id="task-module" {...register("module")}>
               {(Object.keys(MODULE_META) as TaskModule[]).map((mod) => (
                 <option key={mod} value={mod}>
-                  {MODULE_META[mod].label}
+                  {getModuleLabel(mod, locale)}
                 </option>
               ))}
             </Select>
           </div>
 
           <div>
-            <Label htmlFor="task-priority">Mức ưu tiên</Label>
+            <Label htmlFor="task-priority">{t("Mức ưu tiên", "Priority")}</Label>
             <Select id="task-priority" {...register("priority")}>
               {(Object.keys(PRIORITY_META) as TaskPriority[]).map((p) => (
                 <option key={p} value={p}>
-                  {PRIORITY_META[p].label}
+                  {getPriorityLabel(p, locale)}
                 </option>
               ))}
             </Select>
           </div>
 
           <div>
-            <Label htmlFor="task-status">Trạng thái</Label>
+            <Label htmlFor="task-status">{t("Trạng thái", "Status")}</Label>
             <Select id="task-status" {...register("status")}>
               {(Object.keys(STATUS_META) as TaskStatus[]).map((st) => (
                 <option key={st} value={st}>
-                  {STATUS_META[st].label}
+                  {getStatusLabel(st, locale)}
                 </option>
               ))}
             </Select>
           </div>
 
           <div>
-            <Label htmlFor="task-scope">Phạm vi dữ liệu</Label>
+            <Label htmlFor="task-scope">{t("Phạm vi dữ liệu", "Data Scope")}</Label>
             <Select id="task-scope" {...register("scope")}>
-              <option value="PERSONAL">Cá nhân (PERSONAL)</option>
-              <option value="PROJECT">Dự án phụ (PROJECT)</option>
+              <option value="PERSONAL">{t("Cá nhân (PERSONAL)", "Personal (PERSONAL)")}</option>
+              <option value="PROJECT">{t("Dự án phụ (PROJECT)", "Project (PROJECT)")}</option>
               <option value="PROFESSIONAL_ABSTRACT">
-                Công việc trừu tượng (Không mật)
+                {t("Công việc trừu tượng (Không mật)", "Abstract Work (Non-Confidential)")}
               </option>
             </Select>
           </div>
@@ -375,7 +399,15 @@ function TaskFormInner({
 
         {watchScope === "PROFESSIONAL_ABSTRACT" && (
           <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-            <strong>Quy tắc tách biệt dữ liệu công ty (BR-014):</strong> Chỉ ghi mô tả trừu tượng; không lưu thông tin khách hàng, hợp đồng, giá thương mại hoặc liên kết nội bộ bảo mật của công ty.
+            {locale === "en" ? (
+              <>
+                <strong>Company Data Isolation (BR-014):</strong> Keep descriptions abstract; never store client data, contracts, commercial pricing, or confidential employer links here.
+              </>
+            ) : (
+              <>
+                <strong>Quy tắc tách biệt dữ liệu công ty (BR-014):</strong> Chỉ ghi mô tả trừu tượng; không lưu thông tin khách hàng, hợp đồng, giá thương mại hoặc liên kết nội bộ bảo mật của công ty.
+              </>
+            )}
           </div>
         )}
 
@@ -383,25 +415,28 @@ function TaskFormInner({
         <div className="rounded-2xl border border-slate-900/[0.07] bg-white/55 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.04]">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Phân loại Ma trận Eisenhower (suy dẫn tự động — BR-013)
+              {t(
+                "Phân loại Ma trận Eisenhower (suy dẫn tự động — BR-013)",
+                "Eisenhower Matrix Classification (auto-derived — BR-013)",
+              )}
             </span>
             <Badge className={quadrantMeta.badgeClass}>
-              {quadrantMeta.code}: {quadrantMeta.actionLabel}
+              {quadrantMeta.code}: {quadrantText.actionLabel}
             </Badge>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="task-importance">Mức độ quan trọng</Label>
+              <Label htmlFor="task-importance">{t("Mức độ quan trọng", "Importance")}</Label>
               <Select id="task-importance" {...register("importance")}>
-                <option value="HIGH">Cao (Quan trọng)</option>
-                <option value="LOW">Thấp (Không quan trọng)</option>
+                <option value="HIGH">{t("Cao (Quan trọng)", "High (Important)")}</option>
+                <option value="LOW">{t("Thấp (Không quan trọng)", "Low (Not Important)")}</option>
               </Select>
             </div>
             <div>
-              <Label htmlFor="task-urgency">Mức độ khẩn cấp</Label>
+              <Label htmlFor="task-urgency">{t("Mức độ khẩn cấp", "Urgency")}</Label>
               <Select id="task-urgency" {...register("urgency")}>
-                <option value="HIGH">Cao (Khẩn cấp)</option>
-                <option value="LOW">Thấp (Không khẩn cấp)</option>
+                <option value="HIGH">{t("Cao (Khẩn cấp)", "High (Urgent)")}</option>
+                <option value="LOW">{t("Thấp (Không khẩn cấp)", "Low (Not Urgent)")}</option>
               </Select>
             </div>
           </div>
@@ -409,23 +444,23 @@ function TaskFormInner({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <Label htmlFor="task-due">Hạn chót (để trống nếu chưa có)</Label>
+            <Label htmlFor="task-due">{t("Hạn chót (để trống nếu chưa có)", "Due Date (blank if none)")}</Label>
             <Input id="task-due" type="date" {...register("due_at")} />
           </div>
           <div>
-            <Label htmlFor="task-minutes">Thời lượng ước tính (phút)</Label>
+            <Label htmlFor="task-minutes">{t("Thời lượng ước tính (phút)", "Estimated Duration (min)")}</Label>
             <Input
               id="task-minutes"
               type="number"
               min={1}
-              placeholder="VD: 30"
+              placeholder={t("VD: 30", "e.g. 30")}
               {...register("estimated_minutes")}
             />
           </div>
           <div>
-            <Label htmlFor="task-agent">Hỗ trợ AI (bàn giao thủ công)</Label>
+            <Label htmlFor="task-agent">{t("Hỗ trợ AI (bàn giao thủ công)", "AI Support (Manual Handoff)")}</Label>
             <Select id="task-agent" {...register("assigned_agent_id")}>
-              <option value="">Không gán tác nhân</option>
+              <option value="">{t("Không gán tác nhân", "No agent assigned")}</option>
               {agents.map((ag) => (
                 <option key={ag.id} value={ag.id}>
                   {ag.name} ({ag.integration_status})
@@ -437,9 +472,9 @@ function TaskFormInner({
 
         {projects.length > 0 && (
           <div>
-            <Label htmlFor="task-project">Không gian Dự án (Project Space)</Label>
+            <Label htmlFor="task-project">{t("Không gian Dự án (Project Space)", "Project Space")}</Label>
             <Select id="task-project" {...register("project_id")}>
-              <option value="">Không gắn dự án cụ thể</option>
+              <option value="">{t("Không gắn dự án cụ thể", "No specific project")}</option>
               {projects
                 .filter((p) => p.status !== "ARCHIVED" || p.id === task?.project_id)
                 .map((p) => (
@@ -452,19 +487,19 @@ function TaskFormInner({
         )}
 
         <div>
-          <Label htmlFor="task-desc">Mô tả chi tiết</Label>
+          <Label htmlFor="task-desc">{t("Mô tả chi tiết", "Description")}</Label>
           <Textarea
             id="task-desc"
-            placeholder="Bối cảnh, ghi chú thực hiện..."
+            placeholder={t("Bối cảnh, ghi chú thực hiện...", "Context, execution notes...")}
             {...register("description")}
           />
         </div>
 
         <div>
-          <Label htmlFor="task-next-action">Bước hành động tiếp theo (Next Action)</Label>
+          <Label htmlFor="task-next-action">{t("Bước hành động tiếp theo (Next Action)", "Next Action")}</Label>
           <Input
             id="task-next-action"
-            placeholder="Hành động cụ thể nhỏ nhất cần làm ngay..."
+            placeholder={t("Hành động cụ thể nhỏ nhất cần làm ngay...", "Smallest concrete next step...")}
             {...register("next_action")}
           />
         </div>
@@ -472,21 +507,27 @@ function TaskFormInner({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <Label htmlFor="task-criteria">
-              Tiêu chí hoàn thành (Bắt buộc để chuyển DONE — BR-003)
+              {t(
+                "Tiêu chí hoàn thành (Bắt buộc để chuyển DONE — BR-003)",
+                "Completion Criteria (Required for DONE — BR-003)",
+              )}
             </Label>
             <Textarea
               id="task-criteria"
-              placeholder="Điều kiện rõ ràng xác nhận đã xong..."
+              placeholder={t("Điều kiện rõ ràng xác nhận đã xong...", "Clear definition of done...")}
               {...register("completion_criteria")}
             />
           </div>
           <div>
             <Label htmlFor="task-evidence">
-              Bằng chứng hoàn thành (Bắt buộc để chuyển DONE — BR-003)
+              {t(
+                "Bằng chứng hoàn thành (Bắt buộc để chuyển DONE — BR-003)",
+                "Completion Evidence (Required for DONE — BR-003)",
+              )}
             </Label>
             <Textarea
               id="task-evidence"
-              placeholder="Liên kết, ghi chú đối chiếu, kết quả kiểm tra..."
+              placeholder={t("Liên kết, ghi chú đối chiếu, kết quả kiểm tra...", "Links, verification notes, test proof...")}
               {...register("evidence")}
             />
           </div>
@@ -494,19 +535,19 @@ function TaskFormInner({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <Label htmlFor="task-source-ref">Nguồn tham chiếu (Source Reference)</Label>
+            <Label htmlFor="task-source-ref">{t("Nguồn tham chiếu (Source Reference)", "Source Reference")}</Label>
             <Input
               id="task-source-ref"
-              placeholder="VD: Master Control / Finance OS..."
+              placeholder={t("VD: Master Control / Finance OS...", "e.g. GitHub PR #42, Notion...")}
               {...register("source_reference")}
             />
           </div>
           <div>
-            <Label htmlFor="task-verif">Trạng thái xác minh</Label>
+            <Label htmlFor="task-verif">{t("Trạng thái xác minh", "Verification Status")}</Label>
             <Select id="task-verif" {...register("verification_status")}>
-              <option value="USER_REPORTED">Người dùng tự ghi nhận (USER_REPORTED)</option>
-              <option value="VERIFIED">Đã xác minh (VERIFIED)</option>
-              <option value="UNVERIFIED">Chưa xác minh (UNVERIFIED)</option>
+              <option value="USER_REPORTED">{t("Người dùng tự ghi nhận (USER_REPORTED)", "User Reported (USER_REPORTED)")}</option>
+              <option value="VERIFIED">{t("Đã xác minh (VERIFIED)", "Verified (VERIFIED)")}</option>
+              <option value="UNVERIFIED">{t("Chưa xác minh (UNVERIFIED)", "Unverified (UNVERIFIED)")}</option>
             </Select>
           </div>
         </div>
@@ -519,12 +560,17 @@ function TaskFormInner({
               className="h-4 w-4 rounded border-slate-300 text-indigo-600"
               {...register("requires_approval")}
             />
-            <span>Công việc này yêu cầu phê duyệt hợp lệ trước khi hoàn thành (BR-004)</span>
+            <span>
+              {t(
+                "Công việc này yêu cầu phê duyệt hợp lệ trước khi hoàn thành (BR-004)",
+                "This task requires valid owner approval before completion (BR-004)",
+              )}
+            </span>
           </label>
           <div>
-            <Label htmlFor="task-approval-id">Liên kết yêu cầu phê duyệt (Approval)</Label>
+            <Label htmlFor="task-approval-id">{t("Liên kết yêu cầu phê duyệt (Approval)", "Linked Approval Request")}</Label>
             <Select id="task-approval-id" {...register("approval_id")}>
-              <option value="">Chưa gắn yêu cầu phê duyệt</option>
+              <option value="">{t("Chưa gắn yêu cầu phê duyệt", "No linked approval")}</option>
               {approvals.map((apr) => (
                 <option key={apr.id} value={apr.id}>
                   {apr.request_code} [{apr.status}] — {apr.requested_action}
@@ -539,13 +585,13 @@ function TaskFormInner({
           <div className="rounded-2xl border border-slate-900/[0.07] bg-white/45 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03] space-y-2">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
               <Link2 className="h-3.5 w-3.5" />
-              Phụ thuộc công việc (Dependencies)
+              {t("Phụ thuộc công việc (Dependencies)", "Task Dependencies")}
             </p>
             {taskDeps.length > 0 && (
               <ul className="space-y-1">
                 {taskDeps.map((dep) => {
                   const target = allTasks.find(
-                    (t) => t.id === dep.depends_on_task_id,
+                    (item) => item.id === dep.depends_on_task_id,
                   );
                   return (
                     <li
@@ -564,7 +610,7 @@ function TaskFormInner({
                         size="sm"
                         variant="ghost"
                         onClick={() => void TaskRepository.removeDependency(dep.id)}
-                        aria-label="Xóa phụ thuộc"
+                        aria-label={t("Xóa phụ thuộc", "Remove dependency")}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-red-500" />
                       </Button>
@@ -579,12 +625,12 @@ function TaskFormInner({
                 onChange={(e) => setDepTargetId(e.target.value)}
                 className="flex-1 min-w-[200px]"
               >
-                <option value="">Chọn công việc phụ thuộc...</option>
+                <option value="">{t("Chọn công việc phụ thuộc...", "Select dependent task...")}</option>
                 {allTasks
-                  .filter((t) => t.id !== task.id && t.archived_at === null)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.display_id} — {t.title}
+                  .filter((item) => item.id !== task.id && item.archived_at === null)
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.display_id} — {item.title}
                     </option>
                   ))}
               </Select>
@@ -604,7 +650,7 @@ function TaskFormInner({
                 onClick={handleAddDependency}
                 disabled={!depTargetId}
               >
-                Thêm
+                {t("Thêm", "Add")}
               </Button>
             </div>
           </div>
@@ -612,10 +658,10 @@ function TaskFormInner({
 
         <div className="flex justify-end gap-2 border-t border-slate-900/[0.07] pt-4 dark:border-white/[0.08]">
           <Button variant="outline" onClick={onClose}>
-            Hủy
+            {t("Hủy", "Cancel")}
           </Button>
           <Button type="submit" disabled={isSubmitting}>
-            {task ? "Lưu thay đổi" : "Tạo công việc"}
+            {task ? t("Lưu thay đổi", "Save Changes") : t("Tạo công việc", "Create Task")}
           </Button>
         </div>
       </form>

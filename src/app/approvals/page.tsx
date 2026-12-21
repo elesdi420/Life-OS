@@ -17,6 +17,7 @@ import type {
   ApprovalStatus,
 } from "@/domain/entities/types";
 import { ApprovalRepository } from "@/lib/repositories";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import {
   useApprovals,
   useTasks,
@@ -38,15 +39,15 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 
-const CATEGORY_LABELS: Record<ApprovalCategory, string> = {
-  EXTERNAL_COMMUNICATION: "Gửi thông tin ra bên ngoài",
-  FINANCIAL_PLAN_CHANGE: "Thay đổi kế hoạch tài chính",
-  DATA_MIGRATION: "Di chuyển / Chuyển đổi dữ liệu",
-  PERMISSION_CHANGE: "Thay đổi quyền truy cập",
-  AUTOMATION_CHANGE: "Thay đổi tự động hóa",
-  PRODUCTION_DEPLOYMENT: "Triển khai Production",
-  SENSITIVE_DOCUMENT_UPDATE: "Cập nhật tài liệu nhạy cảm",
-  OTHER_HIGH_IMPACT: "Hành động tác động cao khác",
+const CATEGORY_LABELS: Record<ApprovalCategory, { vi: string; en: string }> = {
+  EXTERNAL_COMMUNICATION: { vi: "Gửi thông tin ra bên ngoài", en: "External Communication" },
+  FINANCIAL_PLAN_CHANGE: { vi: "Thay đổi kế hoạch tài chính", en: "Financial Plan Change" },
+  DATA_MIGRATION: { vi: "Di chuyển / Chuyển đổi dữ liệu", en: "Data Migration" },
+  PERMISSION_CHANGE: { vi: "Thay đổi quyền truy cập", en: "Permission Change" },
+  AUTOMATION_CHANGE: { vi: "Thay đổi tự động hóa", en: "Automation Change" },
+  PRODUCTION_DEPLOYMENT: { vi: "Triển khai Production", en: "Production Deployment" },
+  SENSITIVE_DOCUMENT_UPDATE: { vi: "Cập nhật tài liệu nhạy cảm", en: "Sensitive Document Update" },
+  OTHER_HIGH_IMPACT: { vi: "Hành động tác động cao khác", en: "Other High-Impact Action" },
 };
 
 const RISK_BADGES: Record<ApprovalRiskLevel, string> = {
@@ -69,6 +70,8 @@ export default function ApprovalsPage() {
   const approvals = useApprovals();
   const tasks = useTasks();
 
+  const locale = resolveAppLocale(profile?.locale);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
 
@@ -96,7 +99,7 @@ export default function ApprovalsPage() {
   }, [approvals, statusFilter]);
 
   const activeTasks = useMemo(
-    () => tasks.filter((t) => t.archived_at === null),
+    () => tasks.filter((task) => task.archived_at === null),
     [tasks],
   );
 
@@ -113,13 +116,13 @@ export default function ApprovalsPage() {
         scope,
         is_demo: false,
       });
-      toast.success(`Đã tạo yêu cầu phê duyệt ${created.request_code}.`);
+      toast.success(t(`Đã tạo yêu cầu phê duyệt ${created.request_code}.`, `Created approval request ${created.request_code}.`));
       setRequestedAction("");
       setScope("");
       setTargetId("");
       setCreateOpen(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể tạo yêu cầu phê duyệt.");
+      toast.error(err instanceof Error ? err.message : t("Không thể tạo yêu cầu phê duyệt.", "Could not create approval request."));
     }
   };
 
@@ -134,12 +137,15 @@ export default function ApprovalsPage() {
         profile?.display_name ?? "Owner",
       );
       toast.success(
-        `Đã ghi nhận quyết định ${decisionStatus} cho ${decidingApproval.request_code}.`,
+        t(
+          `Đã ghi nhận quyết định ${decisionStatus} cho ${decidingApproval.request_code}.`,
+          `Recorded ${decisionStatus} decision for ${decidingApproval.request_code}.`,
+        ),
       );
       setDecidingApproval(null);
       setDecisionReason("");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể lưu quyết định.");
+      toast.error(err instanceof Error ? err.message : t("Không thể lưu quyết định.", "Could not record decision."));
     }
   };
 
@@ -148,20 +154,34 @@ export default function ApprovalsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Trung tâm Phê duyệt — Approval Center
+            {t("Trung tâm Phê duyệt — Approval Center", "Approval Center")}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Kiểm soát mọi hành động tác động cao (BR-017) • Mỗi quyết định chỉ có hiệu lực cho đúng hành động, đối tượng và phạm vi được ủy quyền (BR-024).
+            {t(
+              "Kiểm soát mọi hành động tác động cao (BR-017) • Mỗi quyết định chỉ có hiệu lực cho đúng hành động, đối tượng và phạm vi được ủy quyền (BR-024).",
+              "Gate every high-impact action (BR-017) • Every decision is strictly bound to its authorized action, target, and scope (BR-024).",
+            )}
           </p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" />
-          Tạo yêu cầu phê duyệt
+          {t("Tạo yêu cầu phê duyệt", "New Approval Request")}
         </Button>
       </div>
 
-      <AlertBanner tone="warning" title="Nguyên tắc kiểm soát con người (Human-in-the-loop)">
-        Phê duyệt trong Trung tâm này <strong>không tự động thực thi</strong> hành động bên ngoài (như gửi email, triển khai Production hay di chuyển dữ liệu). Mọi quyết định đều được ghi vào Nhật ký kiểm toán kèm lý do.
+      <AlertBanner
+        tone="warning"
+        title={t("Nguyên tắc kiểm soát con người (Human-in-the-loop)", "Human-in-the-Loop Control")}
+      >
+        {locale === "en" ? (
+          <>
+            Approving a request here <strong>does not automatically execute</strong> external actions (sending emails, deploying to production, or migrating data). Every decision is appended to the Audit Log with a mandatory reason.
+          </>
+        ) : (
+          <>
+            Phê duyệt trong Trung tâm này <strong>không tự động thực thi</strong> hành động bên ngoài (như gửi email, triển khai Production hay di chuyển dữ liệu). Mọi quyết định đều được ghi vào Nhật ký kiểm toán kèm lý do.
+          </>
+        )}
       </AlertBanner>
 
       {/* Filter Tabs */}
@@ -180,7 +200,7 @@ export default function ApprovalsPage() {
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
-                {st === "ALL" ? `Tất cả (${approvals.length})` : st}
+                {st === "ALL" ? `${t("Tất cả", "All")} (${approvals.length})` : st}
               </button>
             );
           },
@@ -190,15 +210,18 @@ export default function ApprovalsPage() {
       {filtered.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck className="h-5 w-5" />}
-          title="Không có yêu cầu phê duyệt nào"
-          description="Tạo yêu cầu phê duyệt mới cho các tác vụ nhạy cảm hoặc liên kết trực tiếp với công việc cần kiểm duyệt."
+          title={t("Không có yêu cầu phê duyệt nào", "No approval requests")}
+          description={t(
+            "Tạo yêu cầu phê duyệt mới cho các tác vụ nhạy cảm hoặc liên kết trực tiếp với công việc cần kiểm duyệt.",
+            "Create a request for sensitive operations or link directly to a task requiring approval.",
+          )}
         />
       ) : (
         <div className="space-y-3">
           {filtered.map((apr) => {
             const linkedTask =
               apr.target_entity === "TASK" && apr.target_id
-                ? tasks.find((t) => t.id === apr.target_id)
+                ? tasks.find((task) => task.id === apr.target_id)
                 : null;
             return (
               <Card key={apr.id}>
@@ -213,10 +236,10 @@ export default function ApprovalsPage() {
                           {apr.status}
                         </Badge>
                         <Badge className={RISK_BADGES[apr.risk_level]}>
-                          Rủi ro: {apr.risk_level}
+                          {t("Rủi ro:", "Risk:")} {apr.risk_level}
                         </Badge>
                         <Badge className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          {CATEGORY_LABELS[apr.category]}
+                          {t(CATEGORY_LABELS[apr.category].vi, CATEGORY_LABELS[apr.category].en)}
                         </Badge>
                         {apr.is_demo && <DemoBadge />}
                       </div>
@@ -224,12 +247,12 @@ export default function ApprovalsPage() {
                         {apr.requested_action}
                       </h3>
                       <p className="text-xs text-slate-600 dark:text-slate-400">
-                        <strong>Phạm vi ủy quyền (BR-024):</strong> {apr.scope}
+                        <strong>{t("Phạm vi ủy quyền (BR-024):", "Authorized Scope (BR-024):")}</strong> {apr.scope}
                       </p>
                       <div className="flex flex-wrap gap-3 text-xs text-slate-500">
-                        <span>Người yêu cầu: {apr.requester}</span>
+                        <span>{t("Người yêu cầu:", "Requester:")} {apr.requester}</span>
                         <span>
-                          Đối tượng: {apr.target_entity}
+                          {t("Đối tượng:", "Target:")} {apr.target_entity}
                           {linkedTask
                             ? ` (${linkedTask.display_id} — ${linkedTask.title})`
                             : apr.target_id
@@ -237,10 +260,11 @@ export default function ApprovalsPage() {
                               : ""}
                         </span>
                         <span className="tabular-nums">
-                          Tạo lúc:{" "}
+                          {t("Tạo lúc:", "Created:")}{" "}
                           {formatDateTimeDisplay(apr.created_at, {
                             timezone,
                             dateFormat,
+                            locale: profile?.locale,
                           })}
                         </span>
                       </div>
@@ -259,7 +283,7 @@ export default function ApprovalsPage() {
                             }}
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            Phê duyệt
+                            {t("Phê duyệt", "Approve")}
                           </Button>
                           <Button
                             size="sm"
@@ -271,7 +295,7 @@ export default function ApprovalsPage() {
                             }}
                           >
                             <XCircle className="h-3.5 w-3.5" />
-                            Từ chối
+                            {t("Từ chối", "Reject")}
                           </Button>
                         </>
                       )}
@@ -286,7 +310,7 @@ export default function ApprovalsPage() {
                           }}
                         >
                           <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
-                          Thu hồi (REVOKE)
+                          {t("Thu hồi (REVOKE)", "Revoke")}
                         </Button>
                       )}
                       {apr.status === "PENDING" && (
@@ -300,7 +324,7 @@ export default function ApprovalsPage() {
                           }}
                         >
                           <Clock className="h-3.5 w-3.5" />
-                          Hết hạn
+                          {t("Hết hạn", "Expire")}
                         </Button>
                       )}
                     </div>
@@ -308,11 +332,15 @@ export default function ApprovalsPage() {
 
                   {apr.decided_at && (
                     <div className="rounded-2xl border border-slate-900/[0.06] bg-white/55 px-3.5 py-2.5 text-xs dark:border-white/[0.08] dark:bg-white/[0.04]">
-                      <strong>Quyết định bởi {apr.decision_maker}</strong> lúc{" "}
+                      <strong>
+                        {t(`Quyết định bởi ${apr.decision_maker}`, `Decided by ${apr.decision_maker}`)}
+                      </strong>{" "}
+                      {t("lúc", "at")}{" "}
                       <span className="tabular-nums">
                         {formatDateTimeDisplay(apr.decided_at, {
                           timezone,
                           dateFormat,
+                          locale: profile?.locale,
                         })}
                       </span>
                       : {apr.decision_reason}
@@ -329,23 +357,29 @@ export default function ApprovalsPage() {
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Tạo yêu cầu phê duyệt mới"
-        description="Gắn rõ đối tượng, mức độ rủi ro và phạm vi áp dụng (BR-024)."
+        title={t("Tạo yêu cầu phê duyệt mới", "New Approval Request")}
+        description={t(
+          "Gắn rõ đối tượng, mức độ rủi ro và phạm vi áp dụng (BR-024).",
+          "Specify exact target entity, risk level, and authorization scope (BR-024).",
+        )}
       >
         <form onSubmit={handleCreate} className="space-y-3">
           <div>
-            <Label htmlFor="apr-action">Hành động cần phê duyệt *</Label>
+            <Label htmlFor="apr-action">{t("Hành động cần phê duyệt *", "Requested Action *")}</Label>
             <Input
               id="apr-action"
               value={requestedAction}
               onChange={(e) => setRequestedAction(e.target.value)}
-              placeholder="VD: Phê duyệt di chuyển sổ Finance OS sang v4.0..."
+              placeholder={t(
+                "VD: Phê duyệt di chuyển sổ Finance OS sang v4.0...",
+                "e.g. Approve production release v1.2...",
+              )}
               required
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="apr-cat">Nhóm hành động</Label>
+              <Label htmlFor="apr-cat">{t("Nhóm hành động", "Category")}</Label>
               <Select
                 id="apr-cat"
                 value={category}
@@ -355,13 +389,13 @@ export default function ApprovalsPage() {
               >
                 {(Object.keys(CATEGORY_LABELS) as ApprovalCategory[]).map((k) => (
                   <option key={k} value={k}>
-                    {CATEGORY_LABELS[k]}
+                    {t(CATEGORY_LABELS[k].vi, CATEGORY_LABELS[k].en)}
                   </option>
                 ))}
               </Select>
             </div>
             <div>
-              <Label htmlFor="apr-risk">Mức độ rủi ro</Label>
+              <Label htmlFor="apr-risk">{t("Mức độ rủi ro", "Risk Level")}</Label>
               <Select
                 id="apr-risk"
                 value={riskLevel}
@@ -369,17 +403,17 @@ export default function ApprovalsPage() {
                   setRiskLevel(e.target.value as ApprovalRiskLevel)
                 }
               >
-                <option value="LOW">LOW — Thấp</option>
-                <option value="MEDIUM">MEDIUM — Trung bình</option>
-                <option value="HIGH">HIGH — Cao</option>
-                <option value="CRITICAL">CRITICAL — Nghiêm trọng</option>
+                <option value="LOW">{t("LOW — Thấp", "LOW — Low")}</option>
+                <option value="MEDIUM">{t("MEDIUM — Trung bình", "MEDIUM — Medium")}</option>
+                <option value="HIGH">{t("HIGH — Cao", "HIGH — High")}</option>
+                <option value="CRITICAL">{t("CRITICAL — Nghiêm trọng", "CRITICAL — Critical")}</option>
               </Select>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="apr-entity">Loại đối tượng đích</Label>
+              <Label htmlFor="apr-entity">{t("Loại đối tượng đích", "Target Entity Type")}</Label>
               <Select
                 id="apr-entity"
                 value={targetEntity}
@@ -388,15 +422,15 @@ export default function ApprovalsPage() {
                   setTargetId("");
                 }}
               >
-                <option value="TASK">TASK (Công việc)</option>
-                <option value="BUDGET">BUDGET (Ngân sách)</option>
-                <option value="DATA_HUB">DATA_HUB (Dữ liệu nguồn)</option>
-                <option value="DEPLOYMENT">DEPLOYMENT (Triển khai)</option>
-                <option value="INTEGRATION">INTEGRATION (Tích hợp)</option>
+                <option value="TASK">{t("TASK (Công việc)", "TASK")}</option>
+                <option value="BUDGET">{t("BUDGET (Ngân sách)", "BUDGET")}</option>
+                <option value="DATA_HUB">{t("DATA_HUB (Dữ liệu nguồn)", "DATA_HUB")}</option>
+                <option value="DEPLOYMENT">{t("DEPLOYMENT (Triển khai)", "DEPLOYMENT")}</option>
+                <option value="INTEGRATION">{t("INTEGRATION (Tích hợp)", "INTEGRATION")}</option>
               </Select>
             </div>
             <div>
-              <Label htmlFor="apr-requester">Bên đề xuất</Label>
+              <Label htmlFor="apr-requester">{t("Bên đề xuất", "Requester")}</Label>
               <Input
                 id="apr-requester"
                 value={requester}
@@ -408,48 +442,51 @@ export default function ApprovalsPage() {
 
           {targetEntity === "TASK" ? (
             <div>
-              <Label htmlFor="apr-task-id">Liên kết công việc (tùy chọn)</Label>
+              <Label htmlFor="apr-task-id">{t("Liên kết công việc (tùy chọn)", "Linked Task (optional)")}</Label>
               <Select
                 id="apr-task-id"
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
               >
-                <option value="">Chọn công việc liên quan...</option>
-                {activeTasks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.display_id} — {t.title}
+                <option value="">{t("Chọn công việc liên quan...", "Select related task...")}</option>
+                {activeTasks.map((task) => (
+                  <option key={task.id} value={task.id}>
+                    {task.display_id} — {task.title}
                   </option>
                 ))}
               </Select>
             </div>
           ) : (
             <div>
-              <Label htmlFor="apr-target-id">Mã đối tượng đích (tùy chọn)</Label>
+              <Label htmlFor="apr-target-id">{t("Mã đối tượng đích (tùy chọn)", "Target ID (optional)")}</Label>
               <Input
                 id="apr-target-id"
                 value={targetId}
                 onChange={(e) => setTargetId(e.target.value)}
-                placeholder="VD: finance-os-2026"
+                placeholder={t("VD: finance-os-2026", "e.g. prod-release-2026")}
               />
             </div>
           )}
 
           <div>
-            <Label htmlFor="apr-scope">Phạm vi ủy quyền cụ thể *</Label>
+            <Label htmlFor="apr-scope">{t("Phạm vi ủy quyền cụ thể *", "Exact Authorization Scope *")}</Label>
             <Textarea
               id="apr-scope"
               value={scope}
               onChange={(e) => setScope(e.target.value)}
-              placeholder="Nêu rõ giới hạn: chỉ áp dụng cho đối tượng nào, không mở rộng sang mục nào..."
+              placeholder={t(
+                "Nêu rõ giới hạn: chỉ áp dụng cho đối tượng nào, không mở rộng sang mục nào...",
+                "Define exact boundaries: what is permitted and what remains out of scope...",
+              )}
               required
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
-              Hủy
+              {t("Hủy", "Cancel")}
             </Button>
-            <Button type="submit">Tạo yêu cầu</Button>
+            <Button type="submit">{t("Tạo yêu cầu", "Create Request")}</Button>
           </div>
         </form>
       </Modal>
@@ -458,7 +495,7 @@ export default function ApprovalsPage() {
       <Modal
         open={Boolean(decidingApproval)}
         onClose={() => setDecidingApproval(null)}
-        title={`Ghi nhận quyết định ${decisionStatus}`}
+        title={t(`Ghi nhận quyết định ${decisionStatus}`, `Record Decision: ${decisionStatus}`)}
         description={
           decidingApproval
             ? `${decidingApproval.request_code} — ${decidingApproval.requested_action}`
@@ -467,18 +504,23 @@ export default function ApprovalsPage() {
       >
         <form onSubmit={handleDecide} className="space-y-3">
           <div>
-            <Label htmlFor="dec-reason">Lý do quyết định (bắt buộc cho Audit Log) *</Label>
+            <Label htmlFor="dec-reason">
+              {t("Lý do quyết định (bắt buộc cho Audit Log) *", "Decision Reason (required for Audit Log) *")}
+            </Label>
             <Textarea
               id="dec-reason"
               value={decisionReason}
               onChange={(e) => setDecisionReason(e.target.value)}
-              placeholder="Ghi rõ căn cứ phê duyệt / từ chối / thu hồi..."
+              placeholder={t(
+                "Ghi rõ căn cứ phê duyệt / từ chối / thu hồi...",
+                "Explain the rationale for approving, rejecting, or revoking...",
+              )}
               required
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setDecidingApproval(null)}>
-              Hủy
+              {t("Hủy", "Cancel")}
             </Button>
             <Button
               type="submit"
@@ -490,7 +532,7 @@ export default function ApprovalsPage() {
                     : "secondary"
               }
             >
-              Xác nhận {decisionStatus}
+              {t(`Xác nhận ${decisionStatus}`, `Confirm ${decisionStatus}`)}
             </Button>
           </div>
         </form>

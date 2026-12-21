@@ -129,11 +129,11 @@ export function CommandPalette({
         title,
         source_type: "MANUAL",
       });
-      toast.success("Đã lưu nhanh vào Universal Inbox.");
+      toast.success(tr(locale, "Đã lưu nhanh vào Universal Inbox.", "Captured into Universal Inbox."));
       setQuery("");
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể lưu vào Inbox.");
+      toast.error(err instanceof Error ? err.message : tr(locale, "Không thể lưu vào Inbox.", "Failed to save to Inbox."));
     }
   };
 
@@ -157,7 +157,11 @@ export function CommandPalette({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Spotlight: tìm phân hệ, mã việc (FIN-...), hoặc nhập để ghi nhanh vào Inbox..."
+            placeholder={tr(
+              locale,
+              "Spotlight: tìm phân hệ, mã việc (FIN-...), hoặc nhập để ghi nhanh vào Inbox...",
+              "Spotlight: search pages, task key (FIN-...), or type to capture into Inbox...",
+            )}
             className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-50"
           />
           <kbd className="rounded-full bg-slate-900/[0.07] px-2 py-0.5 text-[10px] font-mono text-slate-500 dark:bg-white/[0.1] dark:text-slate-300">
@@ -169,7 +173,7 @@ export function CommandPalette({
           {query.trim().length >= 2 && (
             <div>
               <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Hành động nhanh
+                {tr(locale, "Hành động nhanh", "Quick Actions")}
               </p>
               <button
                 type="button"
@@ -178,7 +182,8 @@ export function CommandPalette({
               >
                 <Plus className="h-4 w-4" />
                 <span>
-                  Ghi nhanh vào Hộp thư đến: <strong>&ldquo;{query.trim()}&rdquo;</strong>
+                  {tr(locale, "Ghi nhanh vào Hộp thư đến:", "Quick capture to Inbox:")}{" "}
+                  <strong>&ldquo;{query.trim()}&rdquo;</strong>
                 </span>
               </button>
             </div>
@@ -187,7 +192,7 @@ export function CommandPalette({
           {matchingTasks.length > 0 && (
             <div>
               <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Công việc phù hợp
+                {tr(locale, "Công việc phù hợp", "Matching Tasks")}
               </p>
               <div className="space-y-0.5">
                 {matchingTasks.map((t) => (
@@ -211,7 +216,7 @@ export function CommandPalette({
 
           <div>
             <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Điều hướng nhanh
+              {tr(locale, "Điều hướng nhanh", "Quick Navigation")}
             </p>
             <div className="space-y-0.5">
               {filteredNav.map((item) => {

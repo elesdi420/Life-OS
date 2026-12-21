@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import type { Task } from "@/domain/entities/types";
 import {
   deriveQuadrant,
+  getModuleLabel,
+  getStatusLabel,
   isTaskOpen,
   MODULE_META,
   PRIORITY_META,
@@ -22,6 +24,7 @@ import {
   STATUS_META,
   suggestDailyFocusTasks,
 } from "@/domain/rules/taskRules";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import { DailyFocusRepository } from "@/lib/repositories";
 import {
   useDailyFocus,
@@ -57,6 +60,8 @@ export default function DailyFocusPage() {
   const profile = useUserProfile();
   const tasks = useTasks();
 
+  const locale = useMemo(() => resolveAppLocale(profile?.locale), [profile?.locale]);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
@@ -76,7 +81,7 @@ export default function DailyFocusPage() {
       focusEntries
         .map((entry) => ({
           entry,
-          task: tasks.find((t) => t.id === entry.task_id && t.archived_at === null),
+          task: tasks.find((task) => task.id === entry.task_id && task.archived_at === null),
         }))
         .filter(
           (x): x is { entry: (typeof focusEntries)[number]; task: Task } =>
@@ -86,12 +91,12 @@ export default function DailyFocusPage() {
   );
 
   const suggestions = useMemo(
-    () => suggestDailyFocusTasks(tasks, todayKey, timezone, selectedIds, 3),
-    [tasks, todayKey, timezone, selectedIds],
+    () => suggestDailyFocusTasks(tasks, todayKey, timezone, selectedIds, 3, locale),
+    [tasks, todayKey, timezone, selectedIds, locale],
   );
 
   const availableManualTasks = useMemo(
-    () => tasks.filter((t) => isTaskOpen(t) && !selectedIds.has(t.id)),
+    () => tasks.filter((task) => isTaskOpen(task) && !selectedIds.has(task.id)),
     [tasks, selectedIds],
   );
 
@@ -108,9 +113,9 @@ export default function DailyFocusPage() {
     try {
       await DailyFocusRepository.addFocusTask(todayKey, taskId, isOverride);
       setSelectedTaskId("");
-      toast.success("Đã thêm vào Trọng tâm hôm nay.");
+      toast.success(t("Đã thêm vào Trọng tâm hôm nay.", "Added to Daily Focus."));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể thêm trọng tâm.");
+      toast.error(err instanceof Error ? err.message : t("Không thể thêm trọng tâm.", "Could not add focus task."));
     }
   };
 
@@ -119,19 +124,28 @@ export default function DailyFocusPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Trọng tâm hôm nay — Daily Focus
+            {t("Trọng tâm hôm nay — Daily Focus", "Daily Focus")}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Ngày {formatDateDisplay(todayKey, { timezone, dateFormat })} • Chọn tối đa <strong>3 công việc chính</strong> để tập trung hoàn thành (BR-006).
+            {t("Ngày", "Date")} {formatDateDisplay(todayKey, { timezone, dateFormat, locale: profile?.locale })} •{" "}
+            {locale === "en" ? (
+              <>
+                Select up to <strong>3 primary priorities</strong> to execute today (BR-006).
+              </>
+            ) : (
+              <>
+                Chọn tối đa <strong>3 công việc chính</strong> để tập trung hoàn thành (BR-006).
+              </>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-3">
           <Badge className="bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 text-sm px-3 py-1 tabular-nums">
-            {focusList.length} / 3 trọng tâm
+            {focusList.length} / 3 {t("trọng tâm", "focus slots")}
           </Badge>
           <Badge className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 text-xs px-2.5 py-1 tabular-nums">
             <Clock className="h-3.5 w-3.5" />
-            Tổng ước tính: {totalFocusMinutes} phút
+            {t("Tổng ước tính:", "Total estimate:")} {totalFocusMinutes} {t("phút", "min")}
           </Badge>
         </div>
       </div>
@@ -142,10 +156,10 @@ export default function DailyFocusPage() {
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs mb-2">
               <span className="font-medium text-slate-700 dark:text-slate-300">
-                Tiến độ Trọng tâm hôm nay
+                {t("Tiến độ Trọng tâm hôm nay", "Daily Focus Progress")}
               </span>
               <span className="font-semibold tabular-nums">
-                {completedFocusCount} / {focusList.length} hoàn thành
+                {completedFocusCount} / {focusList.length} {t("hoàn thành", "completed")}
               </span>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
@@ -163,17 +177,23 @@ export default function DailyFocusPage() {
       {/* Selected Top 3 */}
       <Card>
         <CardHeader>
-          <CardTitle>3 Ưu tiên chính hôm nay</CardTitle>
+          <CardTitle>{t("3 Ưu tiên chính hôm nay", "Top 3 Priorities Today")}</CardTitle>
           <CardDescription>
-            Bạn toàn quyền sắp xếp lại thứ tự hoặc ghi đè gợi ý theo ngữ cảnh thực tế.
+            {t(
+              "Bạn toàn quyền sắp xếp lại thứ tự hoặc ghi đè gợi ý theo ngữ cảnh thực tế.",
+              "You stay in full control — reorder or override rule suggestions anytime.",
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {focusList.length === 0 ? (
             <EmptyState
               icon={<Target className="h-5 w-5" />}
-              title="Chưa có trọng tâm nào cho hôm nay"
-              description="Chọn từ danh sách gợi ý theo quy tắc ưu tiên bên dưới hoặc chọn thủ công bất kỳ công việc đang mở nào."
+              title={t("Chưa có trọng tâm nào cho hôm nay", "No focus tasks chosen yet")}
+              description={t(
+                "Chọn từ danh sách gợi ý theo quy tắc ưu tiên bên dưới hoặc chọn thủ công bất kỳ công việc đang mở nào.",
+                "Pick from the transparent rule-based suggestions below or manually select any open task.",
+              )}
             />
           ) : (
             focusList.map(({ entry, task }, idx) => {
@@ -193,10 +213,10 @@ export default function DailyFocusPage() {
                         <IssueKeyBadge displayId={task.display_id} onClick={() => setInspectTaskId(task.id)} />
                         <Badge className={QUADRANT_META[q].badgeClass}>{q}</Badge>
                         <Badge className={STATUS_META[task.status].colorClass}>
-                          {STATUS_META[task.status].label}
+                          {getStatusLabel(task.status, locale)}
                         </Badge>
                         <Badge className={MODULE_META[task.module].colorClass}>
-                          {MODULE_META[task.module].label}
+                          {getModuleLabel(task.module, locale)}
                         </Badge>
                         {task.is_demo && <DemoBadge />}
                       </div>
@@ -210,20 +230,20 @@ export default function DailyFocusPage() {
                       </button>
 
                       <p className="text-xs text-slate-600 dark:text-slate-400">
-                        <strong>Hành động tiếp theo:</strong>{" "}
-                        {task.next_action ?? "Chưa xác định bước tiếp theo"}
+                        <strong>{t("Hành động tiếp theo:", "Next action:")}</strong>{" "}
+                        {task.next_action ?? t("Chưa xác định bước tiếp theo", "No next action set")}
                       </p>
 
                       <div className="flex flex-wrap gap-3 text-xs text-slate-500">
                         <span>
-                          Hạn chót:{" "}
-                          {formatDateDisplay(task.due_at, { timezone, dateFormat })}
+                          {t("Hạn chót:", "Due:")}{" "}
+                          {formatDateDisplay(task.due_at, { timezone, dateFormat, locale: profile?.locale })}
                         </span>
                         <span>
-                          Ước tính:{" "}
+                          {t("Ước tính:", "Estimate:")}{" "}
                           {task.estimated_minutes !== null
-                            ? `${task.estimated_minutes} phút`
-                            : "Chưa ước tính"}
+                            ? `${task.estimated_minutes} ${t("phút", "min")}`
+                            : t("Chưa ước tính", "Unestimated")}
                         </span>
                       </div>
                     </div>
@@ -237,7 +257,7 @@ export default function DailyFocusPage() {
                       onClick={() =>
                         void DailyFocusRepository.moveFocusRank(entry.id, "UP")
                       }
-                      aria-label="Đưa lên ưu tiên cao hơn"
+                      aria-label={t("Đưa lên ưu tiên cao hơn", "Move up in priority")}
                     >
                       <ArrowUp className="h-4 w-4" />
                     </Button>
@@ -248,7 +268,7 @@ export default function DailyFocusPage() {
                       onClick={() =>
                         void DailyFocusRepository.moveFocusRank(entry.id, "DOWN")
                       }
-                      aria-label="Đưa xuống ưu tiên thấp hơn"
+                      aria-label={t("Đưa xuống ưu tiên thấp hơn", "Move down in priority")}
                     >
                       <ArrowDown className="h-4 w-4" />
                     </Button>
@@ -256,7 +276,7 @@ export default function DailyFocusPage() {
                       size="icon"
                       variant="ghost"
                       onClick={() => setEditingTask(task)}
-                      aria-label="Chỉnh sửa công việc"
+                      aria-label={t("Chỉnh sửa công việc", "Edit task")}
                     >
                       <Edit3 className="h-4 w-4" />
                     </Button>
@@ -265,9 +285,9 @@ export default function DailyFocusPage() {
                       variant="ghost"
                       onClick={async () => {
                         await DailyFocusRepository.removeFocusTask(entry.id);
-                        toast.success("Đã gỡ khỏi Trọng tâm hôm nay.");
+                        toast.success(t("Đã gỡ khỏi Trọng tâm hôm nay.", "Removed from Daily Focus."));
                       }}
-                      aria-label="Gỡ khỏi trọng tâm"
+                      aria-label={t("Gỡ khỏi trọng tâm", "Remove from focus")}
                     >
                       <X className="h-4 w-4 text-red-500" />
                     </Button>
@@ -281,22 +301,32 @@ export default function DailyFocusPage() {
           <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
             {isFull ? (
               <AlertBanner tone="warning">
-                Đã đạt giới hạn tối đa <strong>3/3 trọng tâm</strong> trong ngày (BR-006). Gỡ một mục ở trên nếu bạn muốn thay thế bằng công việc khác.
+                {locale === "en" ? (
+                  <>
+                    Daily limit reached: <strong>3/3 focus priorities</strong> (BR-006). Remove an item above to swap in another task.
+                  </>
+                ) : (
+                  <>
+                    Đã đạt giới hạn tối đa <strong>3/3 trọng tâm</strong> trong ngày (BR-006). Gỡ một mục ở trên nếu bạn muốn thay thế bằng công việc khác.
+                  </>
+                )}
               </AlertBanner>
             ) : (
               <div className="flex flex-col sm:flex-row gap-2">
                 <Select
-                  aria-label="Chọn thủ công công việc cho Trọng tâm hôm nay"
+                  aria-label={t("Chọn thủ công công việc cho Trọng tâm hôm nay", "Manually pick a task for Daily Focus")}
                   value={selectedTaskId}
                   onChange={(e) => setSelectedTaskId(e.target.value)}
                   className="flex-1"
                 >
                   <option value="">
-                    Chọn thủ công từ Sổ Công việc ({availableManualTasks.length} việc khả dụng)...
+                    {locale === "en"
+                      ? `Manually select from Task Registry (${availableManualTasks.length} open)...`
+                      : `Chọn thủ công từ Sổ Công việc (${availableManualTasks.length} việc khả dụng)...`}
                   </option>
-                  {availableManualTasks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.display_id} [{t.priority}] — {t.title}
+                  {availableManualTasks.map((task) => (
+                    <option key={task.id} value={task.id}>
+                      {task.display_id} [{task.priority}] — {task.title}
                     </option>
                   ))}
                 </Select>
@@ -305,7 +335,7 @@ export default function DailyFocusPage() {
                   onClick={() => void handleAdd(selectedTaskId, true)}
                 >
                   <Plus className="h-4 w-4" />
-                  Thêm vào Trọng tâm
+                  {t("Thêm vào Trọng tâm", "Add to Focus")}
                 </Button>
               </div>
             )}
@@ -318,16 +348,30 @@ export default function DailyFocusPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-amber-500" />
-            Gợi ý theo quy tắc ưu tiên minh bạch (Rule-Based)
+            {t(
+              "Gợi ý theo quy tắc ưu tiên minh bạch (Rule-Based)",
+              "Transparent Rule-Based Suggestions",
+            )}
           </CardTitle>
           <CardDescription>
-            Tính toán hoàn toàn bằng quy tắc xác định: Quá hạn (+100) → Đến hạn hôm nay (+80) → Q1 (+50) / Q2 (+30) → P0–P3 → Đang làm (+15). Đây là <strong>gợi ý theo quy tắc</strong>, không phải quyết định tự động của AI (BR-020).
+            {locale === "en" ? (
+              <>
+                Deterministic scoring: Overdue (+100) → Due Today (+80) → Q1 (+50) / Q2 (+30) → P0–P3 → In Progress (+15). These are <strong>rule-based suggestions</strong>, not automated AI decisions (BR-020).
+              </>
+            ) : (
+              <>
+                Tính toán hoàn toàn bằng quy tắc xác định: Quá hạn (+100) → Đến hạn hôm nay (+80) → Q1 (+50) / Q2 (+30) → P0–P3 → Đang làm (+15). Đây là <strong>gợi ý theo quy tắc</strong>, không phải quyết định tự động của AI (BR-020).
+              </>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {suggestions.length === 0 ? (
             <p className="text-xs text-slate-500">
-              Không còn công việc đang mở nào ngoài danh sách trọng tâm hiện tại.
+              {t(
+                "Không còn công việc đang mở nào ngoài danh sách trọng tâm hiện tại.",
+                "No other open tasks outside your current focus list.",
+              )}
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -345,7 +389,7 @@ export default function DailyFocusPage() {
                         {task.priority}
                       </Badge>
                       <Badge className="bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 tabular-nums">
-                        Điểm quy tắc: {score}
+                        {t("Điểm quy tắc:", "Rule score:")} {score}
                       </Badge>
                       {task.is_demo && <DemoBadge />}
                     </div>
@@ -353,7 +397,7 @@ export default function DailyFocusPage() {
                       {task.title}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      Lý do gợi ý: {reasons.join(" • ")}
+                      {t("Lý do gợi ý:", "Reasons:")} {reasons.join(" • ")}
                     </p>
                   </div>
                   <Button
@@ -363,7 +407,7 @@ export default function DailyFocusPage() {
                     onClick={() => void handleAdd(task.id, false)}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Chọn gợi ý này
+                    {t("Chọn gợi ý này", "Pick Suggestion")}
                   </Button>
                 </div>
               ))}
@@ -375,9 +419,9 @@ export default function DailyFocusPage() {
       <JiraIssueDrawer
         taskId={inspectTaskId}
         onClose={() => setInspectTaskId(null)}
-        onOpenFullEdit={(t) => {
+        onOpenFullEdit={(task) => {
           setInspectTaskId(null);
-          setEditingTask(t);
+          setEditingTask(task);
         }}
       />
 

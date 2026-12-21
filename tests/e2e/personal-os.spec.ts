@@ -4,9 +4,22 @@ test.describe("LifeOS Command v4.3 — Commercial SaaS & Core MVP E2E Flows", ()
   test("Landing Page -> Persona Onboarding -> Language Switch -> Tasks/Kanban/Matrix/Focus/Finance/Projects/Pricing -> Theme & Mobile", async ({
     page,
   }) => {
-    // 0. Public SaaS Landing Page & Pricing Preview
+    // 0. Public Founder Landing Page & Legal Pages (/privacy, /terms — BL-006)
     await page.goto("/");
-    await expect(page.getByText("LifeOS Command")).toBeVisible();
+    await expect(page.getByText("LifeOS Command").first()).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Ship Projects, Track Multi-Currency Cash Flow/ }),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page).toHaveURL(/\/privacy/);
+    await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+
+    await page.getByRole("link", { name: "Terms of Service" }).click();
+    await expect(page).toHaveURL(/\/terms/);
+    await expect(page.getByRole("heading", { name: "Terms of Service" })).toBeVisible();
+
+    await page.goto("/");
     await page.getByRole("link", { name: "Start Free on This Browser" }).click();
 
     // 1. First launch Persona Onboarding -> Choose Solo Founder + Demo Workspace (AC-033)
@@ -138,5 +151,63 @@ test.describe("LifeOS Command v4.3 — Commercial SaaS & Core MVP E2E Flows", ()
     await expect(
       page.getByRole("button", { name: "Mở menu điều hướng" }),
     ).toBeVisible();
+  });
+
+  test("Group B (BL-001, BL-003, BL-004): Full EN i18n, Multi-Currency Finance isolation, and Calendar Sunday week-start", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Dùng thử với dữ liệu DEMO" }).click();
+    await expect(
+      page.getByRole("dialog", { name: /Chào mừng đến với LifeOS Command/ }),
+    ).toBeHidden();
+    await expect(
+      page.getByRole("heading", { name: /Trung tâm Điều hành/ }),
+    ).toBeVisible();
+
+    // Switch to English (BL-001) and wait for IndexedDB update to settle before navigating
+    await page.getByRole("button", { name: "Switch Language VI / EN" }).click();
+    await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Switch Language VI / EN" })).toContainText("EN");
+
+    const enChecks: Array<[string, RegExp]> = [
+      ["/tasks", /^Master Task Registry$/],
+      ["/kanban", /^Kanban Board$/],
+      ["/matrix", /^Eisenhower Matrix$/],
+      ["/focus", /^Daily Focus$/],
+      ["/inbox", /^Universal Inbox$/],
+      ["/finance", /^Finance Tracker$/],
+      ["/reviews", /^Weekly Review$/],
+      ["/approvals", /^Approval Center$/],
+      ["/data", /Data Sync & Backup/],
+      ["/settings", /^Settings$/],
+    ];
+    for (const [route, heading] of enChecks) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    }
+
+    // BL-004: Set Week Starts On -> Sunday in Settings and verify Calendar headers start with "Sun"
+    await page.goto("/settings");
+    await page.getByLabel("Week Starts On").selectOption("0");
+    await page.getByRole("button", { name: "Save All Settings" }).click();
+    await expect(page.getByText("Saved personal & system settings.")).toBeVisible();
+    await page.goto("/calendar");
+    await expect(page.getByRole("heading", { name: "Operations Calendar" })).toBeVisible();
+    const firstHeaderEn = page.locator("div.grid.grid-cols-7 > div").first();
+    await expect(firstHeaderEn).toHaveText("Sun");
+
+    // BL-003: Add a USD account alongside existing VND accounts -> verify mixed-currency banner & isolated USD balance
+    await page.goto("/finance");
+    await page.getByRole("button", { name: "Add Account" }).click();
+    await page.getByLabel("Account Name *").fill("Mercury USD");
+    await page.getByLabel("Currency").selectOption("USD");
+    await page.getByLabel(/Opening Balance/).fill("500.00");
+    await page.getByRole("button", { name: "Save Account" }).click();
+    await expect(page.getByText("Local account created.")).toBeVisible();
+
+    await expect(page.getByText(/Multi-Currency Workspace/)).toBeVisible();
+    await page.getByRole("button", { name: /USD \(1\): \$500\.00/ }).click();
+    await expect(page.getByText("$500.00").first()).toBeVisible();
   });
 });

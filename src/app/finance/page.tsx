@@ -41,6 +41,7 @@ import type {
   VerificationStatus,
 } from "@/domain/entities/types";
 import { calculateFinanceSummary } from "@/domain/rules/financeRules";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import { FinanceRepository, ModuleEntryRepository } from "@/lib/repositories";
 import { useFinanceData, useModuleEntries, useUserProfile } from "@/hooks/usePersonalOS";
 import {
@@ -49,7 +50,13 @@ import {
   getDateKeyInTimezone,
   getMonthRange,
 } from "@/lib/dates";
-import { formatMoneyForInput, formatVnd, parseMoneyInput } from "@/lib/currency";
+import {
+  formatMoneyForInput,
+  formatVnd,
+  getCurrencySpec,
+  parseMoneyInput,
+  SUPPORTED_CURRENCIES,
+} from "@/lib/currency";
 import {
   AlertBanner,
   Badge,
@@ -67,27 +74,30 @@ import {
   Select,
 } from "@/components/ui/primitives";
 
-const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
-  BANK: "Ngân hàng",
-  CASH: "Tiền mặt",
-  E_WALLET: "Ví điện tử",
-  SAVINGS: "Tiết kiệm / Dự phòng",
-  INVESTMENT: "Đầu tư",
-  CREDIT: "Thẻ tín dụng",
-  OTHER: "Khác",
+const ACCOUNT_TYPE_LABELS: Record<AccountType, { vi: string; en: string }> = {
+  BANK: { vi: "Ngân hàng", en: "Bank" },
+  CASH: { vi: "Tiền mặt", en: "Cash" },
+  E_WALLET: { vi: "Ví điện tử", en: "E-Wallet" },
+  SAVINGS: { vi: "Tiết kiệm / Dự phòng", en: "Savings / Reserve" },
+  INVESTMENT: { vi: "Đầu tư", en: "Investment" },
+  CREDIT: { vi: "Thẻ tín dụng", en: "Credit Card" },
+  OTHER: { vi: "Khác", en: "Other" },
 };
 
 const RECONCILE_BADGES = {
   RECONCILED: {
-    label: "Đã đối soát thủ công",
+    vi: "Đã đối soát thủ công",
+    en: "Manually Reconciled",
     cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
   },
   UNRECONCILED: {
-    label: "Chưa đối soát nguồn ngoài",
+    vi: "Chưa đối soát nguồn ngoài",
+    en: "Unreconciled",
     cls: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
   },
   NEEDS_REVIEW: {
-    label: "Cần rà soát lệch số",
+    vi: "Cần rà soát lệch số",
+    en: "Needs Review",
     cls: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
   },
 };
@@ -110,30 +120,11 @@ export default function FinancePage() {
     useFinanceData();
   const lifeEntries = useModuleEntries("LIFE");
 
-  const subscriptions = useMemo(
-    () =>
-      lifeEntries.filter((e) => {
-        const t = e.entry_type.toLowerCase();
-        return t.includes("đăng ký") || t.includes("sub");
-      }),
-    [lifeEntries],
-  );
-  const activeSubscriptions = useMemo(
-    () => subscriptions.filter((s) => s.status === "ACTIVE"),
-    [subscriptions],
-  );
-  const monthlySubTotal = useMemo(
-    () =>
-      activeSubscriptions.reduce(
-        (sum, s) => sum + (s.metric_value !== null ? Math.trunc(s.metric_value) : 0),
-        0,
-      ),
-    [activeSubscriptions],
-  );
-
+  const locale = resolveAppLocale(profile?.locale);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
-  const currency = profile?.currency ?? "VND";
+  const profileCurrency = (profile?.currency ?? "VND").toUpperCase();
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
   const { monthStart, monthEnd } = useMemo(() => getMonthRange(new Date(), timezone), [timezone]);
 
@@ -141,13 +132,34 @@ export default function FinancePage() {
     "transactions" | "accounts" | "budgets" | "debts_goals" | "subscriptions"
   >("transactions");
   const [periodMode, setPeriodMode] = useState<"MONTH" | "ALL">("MONTH");
+  const [selectedCurrencyOverride, setSelectedCurrencyOverride] = useState<string | null>(null);
   const [modal, setModal] = useState<ActiveModal>(null);
   const [txTypeUI, setTxTypeUI] = useState<TransactionType>("EXPENSE");
+  const [txAccountIdUI, setTxAccountIdUI] = useState<string>("");
+  const [newAccCurrencyUI, setNewAccCurrencyUI] = useState<string>(profileCurrency);
 
   const activeAccounts = useMemo(
     () => accounts.filter((a) => a.archived_at === null),
     [accounts],
   );
+
+  const accountCurrencies = useMemo(
+    () =>
+      Array.from(
+        new Set(activeAccounts.map((a) => (a.currency || "VND").toUpperCase())),
+      ).sort(),
+    [activeAccounts],
+  );
+
+  const currency = useMemo(() => {
+    if (selectedCurrencyOverride && accountCurrencies.includes(selectedCurrencyOverride)) {
+      return selectedCurrencyOverride;
+    }
+    if (accountCurrencies.includes(profileCurrency)) {
+      return profileCurrency;
+    }
+    return accountCurrencies[0] ?? profileCurrency;
+  }, [selectedCurrencyOverride, accountCurrencies, profileCurrency]);
 
   const summary = useMemo(
     () =>
@@ -159,39 +171,111 @@ export default function FinancePage() {
         debts,
         periodStart: periodMode === "MONTH" ? monthStart : undefined,
         periodEnd: periodMode === "MONTH" ? monthEnd : undefined,
+        currency,
       }),
-    [accounts, transactions, budgets, categories, debts, periodMode, monthStart, monthEnd],
+    [accounts, transactions, budgets, categories, debts, periodMode, monthStart, monthEnd, currency],
   );
 
+  const subscriptions = useMemo(
+    () =>
+      lifeEntries.filter((e) => {
+        const typeStr = e.entry_type.toLowerCase();
+        return typeStr.includes("đăng ký") || typeStr.includes("sub");
+      }),
+    [lifeEntries],
+  );
+  const activeSubscriptions = useMemo(
+    () => subscriptions.filter((s) => s.status === "ACTIVE"),
+    [subscriptions],
+  );
+  const detectSubCurrency = (unit: string | null) => {
+    if (unit?.toUpperCase().includes("USD")) return "USD";
+    if (unit?.toUpperCase().includes("EUR")) return "EUR";
+    if (unit?.toUpperCase().includes("SGD")) return "SGD";
+    if (unit?.toUpperCase().includes("VND")) return "VND";
+    return currency;
+  };
+  const monthlySubTotalsByCurrency = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const s of activeSubscriptions) {
+      const code = detectSubCurrency(s.metric_unit);
+      const val = s.metric_value !== null ? Math.trunc(s.metric_value) : 0;
+      totals.set(code, (totals.get(code) ?? 0) + val);
+    }
+    return Array.from(totals.entries());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSubscriptions, currency]);
+
   const accountNameMap = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
+  const accountCurrencyMap = useMemo(
+    () => new Map(accounts.map((a) => [a.id, (a.currency || "VND").toUpperCase()])),
+    [accounts],
+  );
   const categoryNameMap = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+
+  const scopedTransactions = useMemo(() => {
+    if (!summary.hasMixedCurrencies) return transactions;
+    return transactions.filter((tx) => {
+      const srcCur = accountCurrencyMap.get(tx.account_id);
+      return !srcCur || srcCur === currency;
+    });
+  }, [transactions, summary.hasMixedCurrencies, accountCurrencyMap, currency]);
 
   const cashFlowChartData = useMemo(
     () => [
-      { name: "Thu xác nhận", value: summary.totalConfirmedIncome, fill: "#10b981" },
-      { name: "Chi xác nhận", value: summary.totalConfirmedExpenses, fill: "#ef4444" },
-      { name: "Thu dự kiến", value: summary.totalExpectedIncome, fill: "#94a3b8" },
+      { name: t("Thu xác nhận", "Confirmed In"), value: summary.totalConfirmedIncome, fill: "#10b981" },
+      { name: t("Chi xác nhận", "Confirmed Out"), value: summary.totalConfirmedExpenses, fill: "#ef4444" },
+      { name: t("Thu dự kiến", "Expected In"), value: summary.totalExpectedIncome, fill: "#94a3b8" },
     ],
-    [summary],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [summary, locale],
   );
 
   const openTxModal = (editing?: Transaction) => {
     setTxTypeUI(editing?.transaction_type ?? "EXPENSE");
+    const defaultAccId =
+      editing?.account_id ??
+      activeAccounts.find((a) => (a.currency || "VND").toUpperCase() === currency)?.id ??
+      activeAccounts[0]?.id ??
+      "";
+    setTxAccountIdUI(defaultAccId);
     setModal({ kind: "tx", editing });
   };
+
+  const activeTxCurrency = accountCurrencyMap.get(txAccountIdUI) ?? currency;
 
   const handleTxSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const amount = parseMoneyInput(String(fd.get("amount") ?? ""), currency);
+    const accountId = String(fd.get("account_id") ?? "");
+    const txCurrency = accountCurrencyMap.get(accountId) ?? currency;
+    const amount = parseMoneyInput(String(fd.get("amount") ?? ""), txCurrency);
     if (amount === null || amount <= 0) {
-      toast.error(`Số tiền giao dịch phải lớn hơn 0 (${currency}).`);
+      toast.error(
+        t(
+          `Số tiền giao dịch phải lớn hơn 0 (${txCurrency}).`,
+          `Transaction amount must be greater than 0 (${txCurrency}).`,
+        ),
+      );
       return;
     }
     const type = String(fd.get("transaction_type")) as TransactionType;
+    const destId = type === "TRANSFER" ? String(fd.get("destination_account_id") ?? "") || null : null;
+    if (type === "TRANSFER" && destId) {
+      const destCur = accountCurrencyMap.get(destId);
+      if (destCur && destCur !== txCurrency) {
+        toast.error(
+          t(
+            `Không thể chuyển nội bộ khác đơn vị tiền tệ (${txCurrency} → ${destCur}).`,
+            `Internal transfers require matching account currencies (${txCurrency} → ${destCur}).`,
+          ),
+        );
+        return;
+      }
+    }
     const payload = {
-      account_id: String(fd.get("account_id") ?? ""),
-      destination_account_id: type === "TRANSFER" ? String(fd.get("destination_account_id") ?? "") || null : null,
+      account_id: accountId,
+      destination_account_id: destId,
       transaction_type: type,
       amount,
       category_id: type === "TRANSFER" ? null : String(fd.get("category_id") ?? "") || null,
@@ -205,24 +289,30 @@ export default function FinancePage() {
     try {
       if (modal?.kind === "tx" && modal.editing) {
         await FinanceRepository.updateTransaction(modal.editing.id, payload);
-        toast.success("Đã cập nhật giao dịch.");
+        toast.success(t("Đã cập nhật giao dịch.", "Transaction updated."));
       } else {
         await FinanceRepository.createTransaction(payload);
-        toast.success("Đã ghi nhận giao dịch mới.");
+        toast.success(t("Đã ghi nhận giao dịch mới.", "Transaction recorded."));
       }
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể lưu giao dịch.");
+      toast.error(err instanceof Error ? err.message : t("Không thể lưu giao dịch.", "Could not save transaction."));
     }
   };
 
   const handleAccountSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const opening = parseMoneyInput(String(fd.get("opening_balance") ?? "0"), currency);
-    const reserved = parseMoneyInput(String(fd.get("reserved_amount") ?? "0"), currency);
+    const accCurrency = String(fd.get("currency") ?? currency).toUpperCase();
+    const opening = parseMoneyInput(String(fd.get("opening_balance") ?? "0"), accCurrency);
+    const reserved = parseMoneyInput(String(fd.get("reserved_amount") ?? "0"), accCurrency);
     if (opening === null || reserved === null || reserved < 0) {
-      toast.error(`Số dư đầu kỳ và quỹ dự phòng không hợp lệ (${currency}).`);
+      toast.error(
+        t(
+          `Số dư đầu kỳ và quỹ dự phòng không hợp lệ (${accCurrency}).`,
+          `Opening balance or reserved amount is invalid (${accCurrency}).`,
+        ),
+      );
       return;
     }
     try {
@@ -231,15 +321,15 @@ export default function FinancePage() {
         account_type: String(fd.get("account_type")) as AccountType,
         opening_balance: opening,
         reserved_amount: reserved,
-        currency,
+        currency: accCurrency,
         reconciliation_status: "UNRECONCILED",
         notes: String(fd.get("notes") ?? "").trim() || null,
         is_demo: false,
       });
-      toast.success("Đã tạo tài khoản ghi nhận cục bộ.");
+      toast.success(t("Đã tạo tài khoản ghi nhận cục bộ.", "Local account created."));
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể tạo tài khoản.");
+      toast.error(err instanceof Error ? err.message : t("Không thể tạo tài khoản.", "Could not create account."));
     }
   };
 
@@ -247,9 +337,10 @@ export default function FinancePage() {
     e.preventDefault();
     if (modal?.kind !== "reserved") return;
     const fd = new FormData(e.currentTarget);
-    const reserved = parseMoneyInput(String(fd.get("reserved_amount") ?? ""), currency);
+    const accCur = (modal.account.currency || "VND").toUpperCase();
+    const reserved = parseMoneyInput(String(fd.get("reserved_amount") ?? ""), accCur);
     if (reserved === null || reserved < 0) {
-      toast.error(`Quỹ dự phòng không hợp lệ (${currency}).`);
+      toast.error(t(`Quỹ dự phòng không hợp lệ (${accCur}).`, `Invalid reserved amount (${accCur}).`));
       return;
     }
     try {
@@ -258,10 +349,15 @@ export default function FinancePage() {
         modal.account.reconciliation_status,
         reserved,
       );
-      toast.success(`Đã cập nhật quỹ dự phòng cho ${modal.account.name}.`);
+      toast.success(
+        t(
+          `Đã cập nhật quỹ dự phòng cho ${modal.account.name}.`,
+          `Updated reserved funds for ${modal.account.name}.`,
+        ),
+      );
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể cập nhật quỹ dự phòng.");
+      toast.error(err instanceof Error ? err.message : t("Không thể cập nhật quỹ dự phòng.", "Could not update reserve."));
     }
   };
 
@@ -274,10 +370,10 @@ export default function FinancePage() {
         kind: String(fd.get("kind")) as "INCOME" | "EXPENSE",
         color: String(fd.get("color") ?? "#6366f1"),
       });
-      toast.success("Đã thêm danh mục mới.");
+      toast.success(t("Đã thêm danh mục mới.", "Category added."));
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể tạo danh mục.");
+      toast.error(err instanceof Error ? err.message : t("Không thể tạo danh mục.", "Could not create category."));
     }
   };
 
@@ -286,7 +382,7 @@ export default function FinancePage() {
     const fd = new FormData(e.currentTarget);
     const allocated = parseMoneyInput(String(fd.get("allocated_amount") ?? ""), currency);
     if (allocated === null || allocated <= 0) {
-      toast.error(`Hạn mức ngân sách phải lớn hơn 0 (${currency}).`);
+      toast.error(t(`Hạn mức ngân sách phải lớn hơn 0 (${currency}).`, `Budget limit must be greater than 0 (${currency}).`));
       return;
     }
     try {
@@ -294,7 +390,7 @@ export default function FinancePage() {
         await FinanceRepository.updateBudget(modal.editing.id, {
           allocated_amount: allocated,
         });
-        toast.success("Đã cập nhật hạn mức ngân sách.");
+        toast.success(t("Đã cập nhật hạn mức ngân sách.", "Budget limit updated."));
       } else {
         await FinanceRepository.createBudget({
           category_id: String(fd.get("category_id") ?? ""),
@@ -304,11 +400,11 @@ export default function FinancePage() {
           status: "ACTIVE",
           is_demo: false,
         });
-        toast.success("Đã tạo ngân sách mới.");
+        toast.success(t("Đã tạo ngân sách mới.", "Budget created."));
       }
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể lưu ngân sách.");
+      toast.error(err instanceof Error ? err.message : t("Không thể lưu ngân sách.", "Could not save budget."));
     }
   };
 
@@ -319,7 +415,7 @@ export default function FinancePage() {
     const rawInst = String(fd.get("installment_amount") ?? "").trim();
     const installment = rawInst ? parseMoneyInput(rawInst, currency) : null;
     if (outstanding === null || outstanding < 0 || (rawInst && (installment === null || installment < 0))) {
-      toast.error(`Số tiền nợ / trả góp không hợp lệ (${currency}).`);
+      toast.error(t(`Số tiền nợ / trả góp không hợp lệ (${currency}).`, `Invalid debt or installment amount (${currency}).`));
       return;
     }
     try {
@@ -332,10 +428,10 @@ export default function FinancePage() {
         verification_status: "USER_REPORTED",
         is_demo: false,
       });
-      toast.success("Đã thêm nghĩa vụ nợ.");
+      toast.success(t("Đã thêm nghĩa vụ nợ.", "Debt obligation added."));
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể thêm khoản nợ.");
+      toast.error(err instanceof Error ? err.message : t("Không thể thêm khoản nợ.", "Could not add debt."));
     }
   };
 
@@ -345,7 +441,7 @@ export default function FinancePage() {
     const target = parseMoneyInput(String(fd.get("target_value") ?? ""), currency);
     const current = parseMoneyInput(String(fd.get("current_value") ?? "0"), currency);
     if (target === null || target <= 0 || current === null || current < 0) {
-      toast.error(`Giá trị mục tiêu không hợp lệ (${currency}).`);
+      toast.error(t(`Giá trị mục tiêu không hợp lệ (${currency}).`, `Invalid goal amount (${currency}).`));
       return;
     }
     try {
@@ -359,10 +455,10 @@ export default function FinancePage() {
         status: "ACTIVE",
         is_demo: false,
       });
-      toast.success("Đã tạo mục tiêu tài chính.");
+      toast.success(t("Đã tạo mục tiêu tài chính.", "Financial goal created."));
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể tạo mục tiêu.");
+      toast.error(err instanceof Error ? err.message : t("Không thể tạo mục tiêu.", "Could not create goal."));
     }
   };
 
@@ -370,17 +466,18 @@ export default function FinancePage() {
     e.preventDefault();
     if (modal?.kind !== "goalProgress") return;
     const fd = new FormData(e.currentTarget);
-    const nextVal = parseMoneyInput(String(fd.get("current_value") ?? ""), currency);
+    const goalCur = (modal.goal.unit || currency).toUpperCase();
+    const nextVal = parseMoneyInput(String(fd.get("current_value") ?? ""), goalCur);
     if (nextVal === null || nextVal < 0) {
-      toast.error(`Giá trị tiến độ không hợp lệ (${currency}).`);
+      toast.error(t(`Giá trị tiến độ không hợp lệ (${goalCur}).`, `Invalid progress value (${goalCur}).`));
       return;
     }
     try {
       await FinanceRepository.updateGoalProgress(modal.goal.id, nextVal);
-      toast.success(`Đã cập nhật tiến độ "${modal.goal.title}".`);
+      toast.success(t(`Đã cập nhật tiến độ "${modal.goal.title}".`, `Updated progress for "${modal.goal.title}".`));
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể cập nhật tiến độ.");
+      toast.error(err instanceof Error ? err.message : t("Không thể cập nhật tiến độ.", "Could not update progress."));
     }
   };
 
@@ -389,7 +486,7 @@ export default function FinancePage() {
     const fd = new FormData(e.currentTarget);
     const amount = parseMoneyInput(String(fd.get("amount") ?? ""), currency);
     if (amount === null || amount < 0) {
-      toast.error(`Chi phí định kỳ không hợp lệ (${currency}).`);
+      toast.error(t(`Chi phí định kỳ không hợp lệ (${currency}).`, `Invalid recurring cost (${currency}).`));
       return;
     }
     const editing = modal?.kind === "subscription" ? modal.editing : undefined;
@@ -407,16 +504,18 @@ export default function FinancePage() {
     try {
       if (editing) {
         await ModuleEntryRepository.update(editing.id, payload);
-        toast.success("Đã cập nhật gói đăng ký định kỳ.");
+        toast.success(t("Đã cập nhật gói đăng ký định kỳ.", "Subscription updated."));
       } else {
         await ModuleEntryRepository.create(payload);
-        toast.success("Đã thêm gói đăng ký định kỳ mới.");
+        toast.success(t("Đã thêm gói đăng ký định kỳ mới.", "Subscription added."));
       }
       setModal(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể lưu đăng ký định kỳ.");
+      toast.error(err instanceof Error ? err.message : t("Không thể lưu đăng ký định kỳ.", "Could not save subscription."));
     }
   };
+
+  const curSpec = getCurrencySpec(currency);
 
   return (
     <div className="space-y-6">
@@ -424,40 +523,93 @@ export default function FinancePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Theo dõi Tài chính — Finance Tracker
+            {t("Theo dõi Tài chính — Finance Tracker", "Finance Tracker")}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Số nguyên VND chính xác (BR-009) • Tách bạch Thu dự kiến (BR-007), Chuyển nội bộ (BR-008) và Quỹ dự phòng.
+            {t(
+              `Tính toán số nguyên chuẩn xác theo từng đơn vị tiền tệ (${currency}, BR-009) • Tách bạch Thu dự kiến (BR-007), Chuyển nội bộ (BR-008) và Quỹ dự phòng.`,
+              `Exact minor-unit integer accounting per currency (${currency}, BR-009) • Strictly separates Expected Income (BR-007), Internal Transfers (BR-008), and Reserved Funds.`,
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Select
-            aria-label="Kỳ tính toán tài chính"
+            aria-label={t("Kỳ tính toán tài chính", "Financial period")}
             value={periodMode}
             onChange={(e) => setPeriodMode(e.target.value as "MONTH" | "ALL")}
             className="w-40"
           >
-            <option value="MONTH">Tháng hiện tại</option>
-            <option value="ALL">Toàn bộ lịch sử</option>
+            <option value="MONTH">{t("Tháng hiện tại", "Current Month")}</option>
+            <option value="ALL">{t("Toàn bộ lịch sử", "All History")}</option>
           </Select>
           <Button variant="outline" onClick={() => setModal({ kind: "category" })}>
             <Tag className="h-4 w-4" />
-            Danh mục
+            {t("Danh mục", "Categories")}
           </Button>
-          <Button variant="outline" onClick={() => setModal({ kind: "account" })}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setNewAccCurrencyUI(currency);
+              setModal({ kind: "account" });
+            }}
+          >
             <Landmark className="h-4 w-4" />
-            Thêm tài khoản
+            {t("Thêm tài khoản", "Add Account")}
           </Button>
           <Button onClick={() => openTxModal()} disabled={activeAccounts.length === 0}>
             <Plus className="h-4 w-4" />
-            Ghi giao dịch
+            {t("Ghi giao dịch", "Record Tx")}
           </Button>
         </div>
       </div>
 
-      <AlertBanner tone="warning" title="Ranh giới quản trị sổ tài chính (BR-022)">
-        <strong>Finance OS</strong> trên Data Hub vẫn là sổ tài chính thẩm quyền gốc cho đến khi bạn phê duyệt di chuyển. Ứng dụng không kết nối tự động ngân hàng/MoMo/Binance và hiển thị <strong>số dư ghi nhận cục bộ</strong> riêng biệt với trạng thái đối soát ngoài.
+      {/* Multi-currency scope switcher (BL-003) */}
+      {summary.hasMixedCurrencies && (
+        <AlertBanner
+          tone="info"
+          title={t(
+            `Đa tiền tệ được phát hiện (${summary.currenciesPresent.join(" • ")}) — Tách tổng an toàn`,
+            `Multi-Currency Workspace (${summary.currenciesPresent.join(" • ")}) — Isolated Totals`,
+          )}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5 mt-1">
+            <span>
+              {t(
+                "Các tài khoản khác loại tiền tệ không bao giờ bị cộng gộp thô. Chọn đơn vị tiền tệ để xem KPI, dòng tiền và giao dịch chuẩn xác:",
+                "Accounts in different currencies are strictly isolated and never summed together. Pick a currency scope to view exact KPIs, cash flow, and ledgers:",
+              )}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {summary.balancesByCurrency.map((bucket) => (
+                <Button
+                  key={bucket.currency}
+                  size="sm"
+                  variant={currency === bucket.currency ? "primary" : "outline"}
+                  onClick={() => setSelectedCurrencyOverride(bucket.currency)}
+                >
+                  {bucket.currency} ({bucket.accountCount}):{" "}
+                  {formatVnd(bucket.availableFunds, { currency: bucket.currency, locale: profile?.locale })}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </AlertBanner>
+      )}
+
+      <AlertBanner
+        tone="warning"
+        title={t("Ranh giới quản trị sổ tài chính (BR-022)", "Financial Ledger Governance (BR-022)")}
+      >
+        {locale === "en" ? (
+          <>
+            No automated bank, e-wallet, or crypto connections — zero credentials stored. This workspace tracks <strong>locally recorded balances</strong> separately from external manual reconciliation status.
+          </>
+        ) : (
+          <>
+            <strong>Finance OS</strong> trên Data Hub vẫn là sổ tài chính thẩm quyền gốc cho đến khi bạn phê duyệt di chuyển. Ứng dụng không kết nối tự động ngân hàng/MoMo/Binance và hiển thị <strong>số dư ghi nhận cục bộ</strong> riêng biệt với trạng thái đối soát ngoài.
+          </>
+        )}
       </AlertBanner>
 
       {/* KPI Cards */}
@@ -465,15 +617,15 @@ export default function FinancePage() {
         <Card>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Tổng thu đã xác nhận (CONFIRMED)</span>
+              <span>{t("Tổng thu đã xác nhận (CONFIRMED)", `Confirmed Income (${currency})`)}</span>
               <TrendingUp className="h-4 w-4 text-emerald-500" />
             </div>
             <p className="mt-2 text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-              {formatVnd(summary.totalConfirmedIncome, { currency })}
+              {formatVnd(summary.totalConfirmedIncome, { currency, locale: profile?.locale })}
             </p>
             <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
-              Thu dự kiến (không cộng số dư):{" "}
-              <strong>{formatVnd(summary.totalExpectedIncome, { currency })}</strong>
+              {t("Thu dự kiến (không cộng số dư):", "Expected income (excluded from balance):")}{" "}
+              <strong>{formatVnd(summary.totalExpectedIncome, { currency, locale: profile?.locale })}</strong>
             </p>
           </CardContent>
         </Card>
@@ -481,14 +633,14 @@ export default function FinancePage() {
         <Card>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Tổng chi đã xác nhận (CONFIRMED)</span>
+              <span>{t("Tổng chi đã xác nhận (CONFIRMED)", `Confirmed Expenses (${currency})`)}</span>
               <TrendingDown className="h-4 w-4 text-red-500" />
             </div>
             <p className="mt-2 text-xl font-bold tabular-nums text-red-600 dark:text-red-400">
-              {formatVnd(summary.totalConfirmedExpenses, { currency })}
+              {formatVnd(summary.totalConfirmedExpenses, { currency, locale: profile?.locale })}
             </p>
             <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
-              Dòng tiền ròng:{" "}
+              {t("Dòng tiền ròng:", "Net cash flow:")}{" "}
               <strong
                 className={
                   summary.netCashFlow >= 0
@@ -496,7 +648,7 @@ export default function FinancePage() {
                     : "text-red-600 dark:text-red-400"
                 }
               >
-                {formatVnd(summary.netCashFlow, { currency, showSign: true })}
+                {formatVnd(summary.netCashFlow, { currency, locale: profile?.locale, showSign: true })}
               </strong>
             </p>
           </CardContent>
@@ -505,15 +657,21 @@ export default function FinancePage() {
         <Card>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Số dư khả dụng (Ghi nhận cục bộ)</span>
+              <span>{t("Số dư khả dụng (Ghi nhận cục bộ)", `Available Funds (${currency})`)}</span>
               <Wallet className="h-4 w-4 text-indigo-500" />
             </div>
             <p className="mt-2 text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-              {formatVnd(summary.totalAvailableFunds, { currency, fallback: "Chưa có dữ liệu" })}
+              {formatVnd(summary.totalAvailableFunds, {
+                currency,
+                locale: profile?.locale,
+                fallback: t("Chưa có dữ liệu", "No data"),
+              })}
             </p>
             <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
-              Tổng ghi nhận: {formatVnd(summary.totalRecordedBalance, { currency, fallback: "—" })} • Dự phòng:{" "}
-              {formatVnd(summary.totalReservedFunds, { currency, fallback: "—" })}
+              {t("Tổng ghi nhận:", "Recorded:")}{" "}
+              {formatVnd(summary.totalRecordedBalance, { currency, locale: profile?.locale, fallback: "—" })} •{" "}
+              {t("Dự phòng:", "Reserved:")}{" "}
+              {formatVnd(summary.totalReservedFunds, { currency, locale: profile?.locale, fallback: "—" })}
             </p>
           </CardContent>
         </Card>
@@ -521,16 +679,19 @@ export default function FinancePage() {
         <Card>
           <CardContent className="pt-4 pb-4">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>Nghĩa vụ nợ còn lại</span>
+              <span>{t("Nghĩa vụ nợ còn lại", "Remaining Debt Obligations")}</span>
               <ShieldAlert className="h-4 w-4 text-amber-500" />
             </div>
             <p className="mt-2 text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
               {summary.activeDebtCount > 0
-                ? formatVnd(summary.upcomingDebtTotal, { currency })
-                : "Chưa có dữ liệu"}
+                ? formatVnd(summary.upcomingDebtTotal, { currency, locale: profile?.locale })
+                : t("Chưa có dữ liệu", "No data")}
             </p>
             <p className="mt-1 text-[11px] text-slate-500">
-              {summary.activeDebtCount} khoản đang theo dõi • {summary.unreconciledAccountsCount} TK chưa đối soát
+              {t(
+                `${summary.activeDebtCount} khoản đang theo dõi • ${summary.unreconciledAccountsCount} TK chưa đối soát`,
+                `${summary.activeDebtCount} active • ${summary.unreconciledAccountsCount} unreconciled acct(s)`,
+              )}
             </p>
           </CardContent>
         </Card>
@@ -539,11 +700,34 @@ export default function FinancePage() {
       {/* macOS Tahoe Segmented Control Tabs */}
       <div className="tahoe-segmented inline-flex flex-wrap gap-1 rounded-2xl sm:rounded-full p-1">
         {[
-          { id: "transactions", label: `Giao dịch (${transactions.length})`, icon: ArrowLeftRight },
-          { id: "accounts", label: `Tài khoản & Đối soát (${activeAccounts.length})`, icon: Landmark },
-          { id: "budgets", label: `Ngân sách (${summary.budgetUtilizations.length})`, icon: PieChart },
-          { id: "debts_goals", label: `Nợ (${debts.length}) & Mục tiêu (${goals.length})`, icon: Target },
-          { id: "subscriptions", label: `Đăng ký định kỳ (${subscriptions.length})`, icon: Repeat },
+          {
+            id: "transactions",
+            label: t(`Giao dịch (${scopedTransactions.length})`, `Transactions (${scopedTransactions.length})`),
+            icon: ArrowLeftRight,
+          },
+          {
+            id: "accounts",
+            label: t(`Tài khoản & Đối soát (${activeAccounts.length})`, `Accounts & Recon (${activeAccounts.length})`),
+            icon: Landmark,
+          },
+          {
+            id: "budgets",
+            label: t(`Ngân sách (${summary.budgetUtilizations.length})`, `Budgets (${summary.budgetUtilizations.length})`),
+            icon: PieChart,
+          },
+          {
+            id: "debts_goals",
+            label: t(
+              `Nợ (${debts.length}) & Mục tiêu (${goals.length})`,
+              `Debts (${debts.length}) & Goals (${goals.length})`,
+            ),
+            icon: Target,
+          },
+          {
+            id: "subscriptions",
+            label: t(`Đăng ký định kỳ (${subscriptions.length})`, `Subscriptions (${subscriptions.length})`),
+            icon: Repeat,
+          },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -570,21 +754,32 @@ export default function FinancePage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Sổ giao dịch tài chính</CardTitle>
+              <CardTitle>
+                {t("Sổ giao dịch tài chính", `Transaction Ledger (${currency})`)}
+              </CardTitle>
               <CardDescription>
-                Chuyển khoản nội bộ (TRANSFER) không làm tăng tổng thu/chi. Thu dự kiến (EXPECTED) không cộng vào số dư.
+                {t(
+                  "Chuyển khoản nội bộ (TRANSFER) không làm tăng tổng thu/chi. Thu dự kiến (EXPECTED) không cộng vào số dư.",
+                  "Internal transfers (TRANSFER) do not inflate income or expenses. Expected transactions (EXPECTED) are excluded from balances.",
+                )}
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
-              {transactions.length === 0 ? (
+              {scopedTransactions.length === 0 ? (
                 <div className="p-5">
                   <EmptyState
                     icon={<ArrowLeftRight className="h-5 w-5" />}
-                    title="Chưa có giao dịch nào"
+                    title={t("Chưa có giao dịch nào", "No transactions yet")}
                     description={
                       activeAccounts.length === 0
-                        ? "Hãy tạo ít nhất một tài khoản trước khi ghi giao dịch."
-                        : "Nhấn 'Ghi giao dịch' để theo dõi thu nhập, chi tiêu hoặc chuyển khoản nội bộ."
+                        ? t(
+                            "Hãy tạo ít nhất một tài khoản trước khi ghi giao dịch.",
+                            "Create at least one account before recording transactions.",
+                          )
+                        : t(
+                            "Nhấn 'Ghi giao dịch' để theo dõi thu nhập, chi tiêu hoặc chuyển khoản nội bộ.",
+                            "Click 'Record Tx' to track income, expenses, or internal transfers.",
+                          )
                     }
                   />
                 </div>
@@ -593,17 +788,18 @@ export default function FinancePage() {
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-900/[0.07] bg-slate-900/[0.025] text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-400">
-                        <th className="px-4 py-2.5">Ngày</th>
-                        <th className="px-4 py-2.5">Mô tả & Tài khoản</th>
-                        <th className="px-4 py-2.5">Loại</th>
-                        <th className="px-4 py-2.5">Trạng thái</th>
-                        <th className="px-4 py-2.5 text-right">Số tiền (VND)</th>
-                        <th className="px-4 py-2.5 text-right">Thao tác</th>
+                        <th className="px-4 py-2.5">{t("Ngày", "Date")}</th>
+                        <th className="px-4 py-2.5">{t("Mô tả & Tài khoản", "Description & Account")}</th>
+                        <th className="px-4 py-2.5">{t("Loại", "Type")}</th>
+                        <th className="px-4 py-2.5">{t("Trạng thái", "Status")}</th>
+                        <th className="px-4 py-2.5 text-right">{t(`Số tiền (${currency})`, `Amount (${currency})`)}</th>
+                        <th className="px-4 py-2.5 text-right">{t("Thao tác", "Actions")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {transactions.map((tx) => {
-                        const srcName = accountNameMap.get(tx.account_id) ?? "TK đã lưu trữ";
+                      {scopedTransactions.map((tx) => {
+                        const srcName = accountNameMap.get(tx.account_id) ?? t("TK đã lưu trữ", "Archived acct");
+                        const txCur = accountCurrencyMap.get(tx.account_id) ?? currency;
                         const dstName = tx.destination_account_id
                           ? accountNameMap.get(tx.destination_account_id)
                           : null;
@@ -611,7 +807,7 @@ export default function FinancePage() {
                         return (
                           <tr key={tx.id} className="hover:bg-white/60 dark:hover:bg-white/[0.04] transition-colors">
                             <td className="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">
-                              {formatDateDisplay(tx.transaction_date, { timezone, dateFormat })}
+                              {formatDateDisplay(tx.transaction_date, { timezone, dateFormat, locale: profile?.locale })}
                             </td>
                             <td className="px-4 py-2.5">
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -637,10 +833,10 @@ export default function FinancePage() {
                                 }
                               >
                                 {tx.transaction_type === "INCOME"
-                                  ? "Thu nhập"
+                                  ? t("Thu nhập", "Income")
                                   : tx.transaction_type === "EXPENSE"
-                                    ? "Chi tiêu"
-                                    : "Chuyển nội bộ"}
+                                    ? t("Chi tiêu", "Expense")
+                                    : t("Chuyển nội bộ", "Transfer")}
                               </Badge>
                             </td>
                             <td className="px-4 py-2.5">
@@ -668,7 +864,7 @@ export default function FinancePage() {
                               }`}
                             >
                               {tx.transaction_type === "INCOME" ? "+" : tx.transaction_type === "EXPENSE" ? "-" : ""}
-                              {formatVnd(tx.amount, { currency })}
+                              {formatVnd(tx.amount, { currency: txCur, locale: profile?.locale })}
                             </td>
                             <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
                               <Button
@@ -676,7 +872,7 @@ export default function FinancePage() {
                                 variant="ghost"
                                 className="h-7 w-7"
                                 onClick={() => openTxModal(tx)}
-                                aria-label="Sửa giao dịch"
+                                aria-label={t("Sửa giao dịch", "Edit transaction")}
                               >
                                 <Edit3 className="h-3.5 w-3.5" />
                               </Button>
@@ -686,10 +882,10 @@ export default function FinancePage() {
                                   variant="outline"
                                   onClick={async () => {
                                     await FinanceRepository.updateTransactionStatus(tx.id, "CONFIRMED");
-                                    toast.success("Đã xác nhận giao dịch (CONFIRMED).");
+                                    toast.success(t("Đã xác nhận giao dịch (CONFIRMED).", "Transaction confirmed."));
                                   }}
                                 >
-                                  Xác nhận
+                                  {t("Xác nhận", "Confirm")}
                                 </Button>
                               )}
                               {tx.status !== "CANCELLED" && (
@@ -699,10 +895,10 @@ export default function FinancePage() {
                                   className="text-red-600"
                                   onClick={async () => {
                                     await FinanceRepository.updateTransactionStatus(tx.id, "CANCELLED");
-                                    toast.success("Đã hủy giao dịch.");
+                                    toast.success(t("Đã hủy giao dịch.", "Transaction cancelled."));
                                   }}
                                 >
-                                  Hủy
+                                  {t("Hủy", "Cancel")}
                                 </Button>
                               )}
                             </td>
@@ -718,16 +914,30 @@ export default function FinancePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Biểu đồ dòng tiền</CardTitle>
-              <CardDescription>Thu xác nhận, Chi xác nhận và Thu dự kiến.</CardDescription>
+              <CardTitle className="text-sm">{t("Biểu đồ dòng tiền", `Cash Flow Chart (${currency})`)}</CardTitle>
+              <CardDescription>
+                {t("Thu xác nhận, Chi xác nhận và Thu dự kiến.", "Confirmed income, confirmed expenses, and expected income.")}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={cashFlowChartData} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
                     <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${Math.round(Number(v) / 1000000)}tr`} />
-                    <Tooltip formatter={(value) => [formatVnd(Number(value), { currency }), "Số tiền"]} />
+                    <YAxis
+                      tick={{ fontSize: 10 }}
+                      tickFormatter={(v) =>
+                        curSpec.decimals === 0
+                          ? `${Math.round(Number(v) / 1000000)}${locale === "en" ? "M" : "tr"}`
+                          : `${curSpec.symbol}${Math.round(Number(v) / 100)}`
+                      }
+                    />
+                    <Tooltip
+                      formatter={(value) => [
+                        formatVnd(Number(value), { currency, locale: profile?.locale }),
+                        t("Số tiền", "Amount"),
+                      ]}
+                    />
                     <Bar dataKey="value" radius={[6, 6, 0, 0]}>
                       {cashFlowChartData.map((entry) => (
                         <Cell key={entry.name} fill={entry.fill} />
@@ -744,63 +954,81 @@ export default function FinancePage() {
       {/* TAB 2: ACCOUNTS */}
       {tab === "accounts" && (
         <div className="space-y-4">
-          {summary.accountBalances.length === 0 ? (
+          {summary.allAccountBalances.length === 0 ? (
             <EmptyState
               icon={<Landmark className="h-5 w-5" />}
-              title="Chưa có tài khoản nào"
-              description="Thêm tài khoản ngân hàng, tiền mặt hoặc quỹ tiết kiệm để bắt đầu ghi nhận cục bộ."
+              title={t("Chưa có tài khoản nào", "No accounts yet")}
+              description={t(
+                "Thêm tài khoản ngân hàng, tiền mặt hoặc quỹ tiết kiệm để bắt đầu ghi nhận cục bộ.",
+                "Add a bank, cash, or savings account to start local-first tracking.",
+              )}
               action={
-                <Button size="sm" onClick={() => setModal({ kind: "account" })}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setNewAccCurrencyUI(currency);
+                    setModal({ kind: "account" });
+                  }}
+                >
                   <Plus className="h-4 w-4" />
-                  Thêm tài khoản đầu tiên
+                  {t("Thêm tài khoản đầu tiên", "Add First Account")}
                 </Button>
               }
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {summary.accountBalances.map((item) => {
+              {summary.allAccountBalances.map((item) => {
                 const recMeta = RECONCILE_BADGES[item.account.reconciliation_status];
+                const accCur = (item.account.currency || "VND").toUpperCase();
                 return (
                   <Card key={item.account.id}>
                     <CardHeader className="pb-2">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <CardTitle className="text-sm">{item.account.name}</CardTitle>
+                            <Badge className="bg-slate-900/[0.06] text-slate-700 dark:bg-white/[0.1] dark:text-slate-200 text-[10px]">
+                              {accCur}
+                            </Badge>
                             {item.account.is_demo && <DemoBadge />}
                           </div>
-                          <CardDescription>{ACCOUNT_TYPE_LABELS[item.account.account_type]}</CardDescription>
+                          <CardDescription>
+                            {t(ACCOUNT_TYPE_LABELS[item.account.account_type].vi, ACCOUNT_TYPE_LABELS[item.account.account_type].en)}
+                          </CardDescription>
                         </div>
-                        <Badge className={recMeta.cls}>{recMeta.label}</Badge>
+                        <Badge className={recMeta.cls}>{t(recMeta.vi, recMeta.en)}</Badge>
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-3">
                       <div className="rounded-2xl border border-slate-900/[0.06] bg-white/55 p-3 dark:border-white/[0.08] dark:bg-white/[0.04] space-y-1 text-xs">
                         <div className="flex justify-between">
-                          <span className="text-slate-500">Số dư ghi nhận cục bộ:</span>
+                          <span className="text-slate-500">{t("Số dư ghi nhận cục bộ:", "Recorded balance:")}</span>
                           <span className="font-bold tabular-nums">
-                            {formatVnd(item.recordedBalance, { currency })}
+                            {formatVnd(item.recordedBalance, { currency: accCur, locale: profile?.locale })}
                           </span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-slate-500">Quỹ dự phòng (tách riêng):</span>
+                          <span className="text-slate-500">{t("Quỹ dự phòng (tách riêng):", "Reserved funds:")}</span>
                           <span className="tabular-nums text-amber-700 dark:text-amber-300">
-                            {formatVnd(item.reservedAmount, { currency })}
+                            {formatVnd(item.reservedAmount, { currency: accCur, locale: profile?.locale })}
                           </span>
                         </div>
                         <div className="flex justify-between border-t border-slate-200 pt-1 dark:border-slate-800">
-                          <span className="font-medium">Số dư khả dụng:</span>
+                          <span className="font-medium">{t("Số dư khả dụng:", "Available balance:")}</span>
                           <span className="font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
-                            {formatVnd(item.availableBalance, { currency })}
+                            {formatVnd(item.availableBalance, { currency: accCur, locale: profile?.locale })}
                           </span>
                         </div>
                       </div>
 
                       <p className="text-[11px] text-slate-500">
-                        {item.confirmedTxCount} GD xác nhận • {item.expectedTxCount} GD dự kiến
+                        {t(
+                          `${item.confirmedTxCount} GD xác nhận • ${item.expectedTxCount} GD dự kiến`,
+                          `${item.confirmedTxCount} confirmed • ${item.expectedTxCount} expected`,
+                        )}
                         {item.account.reconciled_at
-                          ? ` • Đối soát: ${formatDateDisplay(item.account.reconciled_at, { timezone, dateFormat })}`
-                          : " • Chưa đối soát"}
+                          ? ` • ${t("Đối soát:", "Reconciled:")} ${formatDateDisplay(item.account.reconciled_at, { timezone, dateFormat, locale: profile?.locale })}`
+                          : ` • ${t("Chưa đối soát", "Unreconciled")}`}
                       </p>
 
                       <div className="flex flex-wrap gap-1.5">
@@ -809,11 +1037,11 @@ export default function FinancePage() {
                           variant="outline"
                           onClick={async () => {
                             await FinanceRepository.reconcileAccount(item.account.id, "RECONCILED");
-                            toast.success(`Đã đối soát thủ công: ${item.account.name}`);
+                            toast.success(t(`Đã đối soát thủ công: ${item.account.name}`, `Reconciled: ${item.account.name}`));
                           }}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                          Đối soát
+                          {t("Đối soát", "Reconcile")}
                         </Button>
                         <Button
                           size="sm"
@@ -821,18 +1049,18 @@ export default function FinancePage() {
                           onClick={() => setModal({ kind: "reserved", account: item.account })}
                         >
                           <Edit3 className="h-3.5 w-3.5" />
-                          Dự phòng
+                          {t("Dự phòng", "Reserve")}
                         </Button>
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={async () => {
                             await FinanceRepository.reconcileAccount(item.account.id, "NEEDS_REVIEW");
-                            toast.info("Đã gắn cờ rà soát lệch số.");
+                            toast.info(t("Đã gắn cờ rà soát lệch số.", "Flagged for discrepancy review."));
                           }}
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
-                          Lệch số
+                          {t("Lệch số", "Flag")}
                         </Button>
                         <Button
                           size="sm"
@@ -840,11 +1068,11 @@ export default function FinancePage() {
                           className="text-slate-500"
                           onClick={async () => {
                             await FinanceRepository.archiveAccount(item.account.id);
-                            toast.success(`Đã lưu trữ tài khoản ${item.account.name}.`);
+                            toast.success(t(`Đã lưu trữ tài khoản ${item.account.name}.`, `Archived account ${item.account.name}.`));
                           }}
                         >
                           <Archive className="h-3.5 w-3.5" />
-                          Lưu trữ
+                          {t("Lưu trữ", "Archive")}
                         </Button>
                       </div>
                     </CardContent>
@@ -862,14 +1090,17 @@ export default function FinancePage() {
           <div className="flex justify-end">
             <Button size="sm" onClick={() => setModal({ kind: "budget" })}>
               <Plus className="h-4 w-4" />
-              Thêm ngân sách danh mục
+              {t("Thêm ngân sách danh mục", "Add Category Budget")}
             </Button>
           </div>
           {summary.budgetUtilizations.length === 0 ? (
             <EmptyState
               icon={<PieChart className="h-5 w-5" />}
-              title="Chưa thiết lập ngân sách"
-              description="Thiết lập hạn mức chi tiêu cho từng danh mục để theo dõi tỷ lệ sử dụng."
+              title={t("Chưa thiết lập ngân sách", "No budgets set")}
+              description={t(
+                "Thiết lập hạn mức chi tiêu cho từng danh mục để theo dõi tỷ lệ sử dụng.",
+                "Set spending limits per category to monitor budget utilization.",
+              )}
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -897,7 +1128,7 @@ export default function FinancePage() {
                           variant="ghost"
                           className="h-7 w-7"
                           onClick={() => setModal({ kind: "budget", editing: b.budget })}
-                          aria-label="Sửa hạn mức ngân sách"
+                          aria-label={t("Sửa hạn mức ngân sách", "Edit budget limit")}
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </Button>
@@ -907,9 +1138,9 @@ export default function FinancePage() {
                           className="h-7 w-7"
                           onClick={async () => {
                             await FinanceRepository.updateBudget(b.budget.id, { status: "ARCHIVED" });
-                            toast.success("Đã lưu trữ ngân sách.");
+                            toast.success(t("Đã lưu trữ ngân sách.", "Budget archived."));
                           }}
-                          aria-label="Lưu trữ ngân sách"
+                          aria-label={t("Lưu trữ ngân sách", "Archive budget")}
                         >
                           <Archive className="h-3.5 w-3.5 text-slate-500" />
                         </Button>
@@ -930,15 +1161,17 @@ export default function FinancePage() {
                     </div>
 
                     <div className="flex flex-wrap justify-between gap-2 text-xs tabular-nums">
-                      <span>Đã chi: <strong>{formatVnd(b.spentAmount, { currency })}</strong></span>
-                      <span>Hạn mức: <strong>{formatVnd(b.allocatedAmount, { currency })}</strong></span>
+                      <span>{t("Đã chi:", "Spent:")} <strong>{formatVnd(b.spentAmount, { currency, locale: profile?.locale })}</strong></span>
+                      <span>{t("Hạn mức:", "Allocated:")} <strong>{formatVnd(b.allocatedAmount, { currency, locale: profile?.locale })}</strong></span>
                     </div>
                     <div className="flex justify-between text-[11px] text-slate-500">
                       <span>
-                        {formatDateDisplay(b.budget.period_start, { timezone, dateFormat })} →{" "}
-                        {formatDateDisplay(b.budget.period_end, { timezone, dateFormat })}
+                        {formatDateDisplay(b.budget.period_start, { timezone, dateFormat, locale: profile?.locale })} →{" "}
+                        {formatDateDisplay(b.budget.period_end, { timezone, dateFormat, locale: profile?.locale })}
                       </span>
-                      <span className="tabular-nums">Còn lại: {formatVnd(b.remainingAmount, { currency })}</span>
+                      <span className="tabular-nums">
+                        {t("Còn lại:", "Remaining:")} {formatVnd(b.remainingAmount, { currency, locale: profile?.locale })}
+                      </span>
                     </div>
                   </CardContent>
                 </Card>
@@ -954,17 +1187,22 @@ export default function FinancePage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div>
-                <CardTitle>Nghĩa vụ nợ & Trả góp</CardTitle>
-                <CardDescription>Theo dõi dư nợ và hạn thanh toán định kỳ.</CardDescription>
+                <CardTitle>{t("Nghĩa vụ nợ & Trả góp", "Debt & Installments")}</CardTitle>
+                <CardDescription>
+                  {t("Theo dõi dư nợ và hạn thanh toán định kỳ.", "Track outstanding balances and payment due dates.")}
+                </CardDescription>
               </div>
               <Button size="sm" variant="outline" onClick={() => setModal({ kind: "debt" })}>
                 <Plus className="h-3.5 w-3.5" />
-                Thêm khoản nợ
+                {t("Thêm khoản nợ", "Add Debt")}
               </Button>
             </CardHeader>
             <CardContent className="space-y-3">
               {debts.length === 0 ? (
-                <EmptyState title="Chưa có nghĩa vụ nợ nào" description="Ghi nhận các khoản trả góp để theo dõi hạn." />
+                <EmptyState
+                  title={t("Chưa có nghĩa vụ nợ nào", "No debt obligations")}
+                  description={t("Ghi nhận các khoản trả góp để theo dõi hạn.", "Record installments or debts to track upcoming payments.")}
+                />
               ) : (
                 debts.map((debt) => (
                   <div key={debt.id} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800 space-y-2">
@@ -986,16 +1224,16 @@ export default function FinancePage() {
                       </Badge>
                     </div>
                     <div className="flex flex-wrap justify-between text-xs tabular-nums">
-                      <span>Dư nợ: <strong>{formatVnd(debt.outstanding_amount, { currency })}</strong></span>
+                      <span>{t("Dư nợ:", "Outstanding:")} <strong>{formatVnd(debt.outstanding_amount, { currency, locale: profile?.locale })}</strong></span>
                       <span>
-                        Trả góp:{" "}
+                        {t("Trả góp:", "Installment:")}{" "}
                         {debt.installment_amount !== null
-                          ? formatVnd(debt.installment_amount, { currency })
-                          : "Chưa đặt"}
+                          ? formatVnd(debt.installment_amount, { currency, locale: profile?.locale })
+                          : t("Chưa đặt", "Unset")}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span>Hạn: {formatDateDisplay(debt.due_date, { timezone, dateFormat })}</span>
+                      <span>{t("Hạn:", "Due:")} {formatDateDisplay(debt.due_date, { timezone, dateFormat, locale: profile?.locale })}</span>
                       {debt.status !== "PAID" && (
                         <div className="flex gap-1.5">
                           {debt.installment_amount && debt.outstanding_amount > debt.installment_amount && (
@@ -1008,10 +1246,10 @@ export default function FinancePage() {
                                   "ACTIVE",
                                   debt.outstanding_amount - debt.installment_amount!,
                                 );
-                                toast.success("Đã trừ 1 kỳ trả góp vào dư nợ.");
+                                toast.success(t("Đã trừ 1 kỳ trả góp vào dư nợ.", "Deducted 1 installment from balance."));
                               }}
                             >
-                              Trả 1 kỳ
+                              {t("Trả 1 kỳ", "Pay 1 Term")}
                             </Button>
                           )}
                           <Button
@@ -1019,10 +1257,10 @@ export default function FinancePage() {
                             variant="outline"
                             onClick={async () => {
                               await FinanceRepository.updateDebtStatus(debt.id, "PAID", 0);
-                              toast.success(`Đã tất toán: ${debt.creditor}`);
+                              toast.success(t(`Đã tất toán: ${debt.creditor}`, `Marked paid off: ${debt.creditor}`));
                             }}
                           >
-                            Tất toán
+                            {t("Tất toán", "Mark Paid")}
                           </Button>
                         </div>
                       )}
@@ -1036,17 +1274,22 @@ export default function FinancePage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div>
-                <CardTitle>Mục tiêu tài chính</CardTitle>
-                <CardDescription>Quỹ khẩn cấp, tích lũy nhà ở và các mục tiêu tích sản.</CardDescription>
+                <CardTitle>{t("Mục tiêu tài chính", "Financial Goals")}</CardTitle>
+                <CardDescription>
+                  {t("Quỹ khẩn cấp, tích lũy nhà ở và các mục tiêu tích sản.", "Emergency fund, runway targets, and savings milestones.")}
+                </CardDescription>
               </div>
               <Button size="sm" variant="outline" onClick={() => setModal({ kind: "goal" })}>
                 <Plus className="h-3.5 w-3.5" />
-                Thêm mục tiêu
+                {t("Thêm mục tiêu", "Add Goal")}
               </Button>
             </CardHeader>
             <CardContent className="space-y-3">
               {goals.length === 0 ? (
-                <EmptyState title="Chưa có mục tiêu tài chính" description="Đặt mục tiêu quỹ khẩn cấp hoặc tích lũy dài hạn." />
+                <EmptyState
+                  title={t("Chưa có mục tiêu tài chính", "No financial goals yet")}
+                  description={t("Đặt mục tiêu quỹ khẩn cấp hoặc tích lũy dài hạn.", "Set an emergency fund or long-term savings goal.")}
+                />
               ) : (
                 goals.map((goal) => {
                   const pct =
@@ -1069,7 +1312,7 @@ export default function FinancePage() {
                             variant="ghost"
                             className="h-7 w-7"
                             onClick={() => setModal({ kind: "goalProgress", goal })}
-                            aria-label="Cập nhật tiến độ mục tiêu"
+                            aria-label={t("Cập nhật tiến độ mục tiêu", "Update goal progress")}
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                           </Button>
@@ -1079,9 +1322,9 @@ export default function FinancePage() {
                             className="h-7 w-7"
                             onClick={async () => {
                               await FinanceRepository.deleteGoal(goal.id);
-                              toast.success("Đã xóa mục tiêu.");
+                              toast.success(t("Đã xóa mục tiêu.", "Goal deleted."));
                             }}
-                            aria-label="Xóa mục tiêu"
+                            aria-label={t("Xóa mục tiêu", "Delete goal")}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-red-500" />
                           </Button>
@@ -1091,8 +1334,8 @@ export default function FinancePage() {
                         <div className="h-full rounded-full bg-indigo-600" style={{ width: `${pct}%` }} />
                       </div>
                       <div className="flex justify-between text-xs tabular-nums">
-                        <span>Hiện đạt: <strong>{formatVnd(goal.current_value, { currency: goal.unit })}</strong></span>
-                        <span>Mục tiêu: <strong>{formatVnd(goal.target_value, { currency: goal.unit })}</strong></span>
+                        <span>{t("Hiện đạt:", "Current:")} <strong>{formatVnd(goal.current_value, { currency: goal.unit, locale: profile?.locale })}</strong></span>
+                        <span>{t("Mục tiêu:", "Target:")} <strong>{formatVnd(goal.target_value, { currency: goal.unit, locale: profile?.locale })}</strong></span>
                       </div>
                     </div>
                   );
@@ -1108,36 +1351,48 @@ export default function FinancePage() {
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
             <div>
-              <CardTitle>Chi phí đăng ký định kỳ (Recurring Subscriptions)</CardTitle>
+              <CardTitle>{t("Chi phí đăng ký định kỳ (Recurring Subscriptions)", "Recurring Subscriptions")}</CardTitle>
               <CardDescription>
-                Quản lý tập trung gói SaaS, Canva, AI tools & dịch vụ định kỳ hàng tháng •{" "}
-                Đang hoạt động:{" "}
+                {t(
+                  "Quản lý tập trung gói SaaS, Canva, AI tools & dịch vụ định kỳ hàng tháng • Đang hoạt động:",
+                  "Centralize SaaS, AI tools & recurring bills • Active:",
+                )}{" "}
                 <strong className="text-slate-900 dark:text-slate-100 tabular-nums">
-                  {activeSubscriptions.length} gói ({formatVnd(monthlySubTotal, { currency })}/tháng)
+                  {activeSubscriptions.length} {t("gói", "active")}
+                  {monthlySubTotalsByCurrency.length > 0 && (
+                    <>
+                      {" "}
+                      (
+                      {monthlySubTotalsByCurrency
+                        .map(
+                          ([code, amt]) =>
+                            `${formatVnd(amt, { currency: code, locale: profile?.locale })}/${t("tháng", "mo")}`,
+                        )
+                        .join(" + ")}
+                      )
+                    </>
+                  )}
                 </strong>
               </CardDescription>
             </div>
             <Button size="sm" onClick={() => setModal({ kind: "subscription" })}>
               <Plus className="h-3.5 w-3.5" />
-              Thêm đăng ký định kỳ
+              {t("Thêm đăng ký định kỳ", "Add Subscription")}
             </Button>
           </CardHeader>
           <CardContent className="space-y-2.5">
             {subscriptions.length === 0 ? (
               <EmptyState
                 icon={<Repeat className="h-5 w-5" />}
-                title="Chưa có gói đăng ký định kỳ"
-                description="Ghi lại các dịch vụ trả phí hàng tháng (Canva, ChatGPT, Hosting, Gym...) để kiểm soát chi phí cố định và tránh quên hủy gia hạn."
+                title={t("Chưa có gói đăng ký định kỳ", "No recurring subscriptions yet")}
+                description={t(
+                  "Ghi lại các dịch vụ trả phí hàng tháng (Canva, ChatGPT, Hosting, Gym...) để kiểm soát chi phí cố định và tránh quên hủy gia hạn.",
+                  "Log monthly SaaS and recurring bills (Canva, ChatGPT, Hosting, Gym...) to control burn and prevent unwanted renewals.",
+                )}
               />
             ) : (
               subscriptions.map((sub) => {
-                const subCurrency = sub.metric_unit?.includes("USD")
-                  ? "USD"
-                  : sub.metric_unit?.includes("EUR")
-                    ? "EUR"
-                    : sub.metric_unit?.includes("SGD")
-                      ? "SGD"
-                      : currency;
+                const subCurrency = detectSubCurrency(sub.metric_unit);
                 const isActive = sub.status === "ACTIVE";
                 return (
                   <div
@@ -1168,13 +1423,14 @@ export default function FinancePage() {
                         </p>
                       )}
                       <p className="text-[11px] text-slate-500 tabular-nums">
-                        Ngày rà soát / gia hạn: {formatDateDisplay(sub.entry_date, { timezone, dateFormat })}
+                        {t("Ngày rà soát / gia hạn:", "Renewal / review date:")}{" "}
+                        {formatDateDisplay(sub.entry_date, { timezone, dateFormat, locale: profile?.locale })}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                        {formatVnd(sub.metric_value, { currency: subCurrency })}/tháng
+                        {formatVnd(sub.metric_value, { currency: subCurrency, locale: profile?.locale })}/{t("tháng", "mo")}
                       </span>
                       <Button
                         size="sm"
@@ -1184,19 +1440,19 @@ export default function FinancePage() {
                           await ModuleEntryRepository.updateStatus(sub.id, nextStatus);
                           toast.success(
                             nextStatus === "CANCELLED"
-                              ? `Đã đánh dấu hủy "${sub.title}".`
-                              : `Đã kích hoạt lại "${sub.title}".`,
+                              ? t(`Đã đánh dấu hủy "${sub.title}".`, `Marked "${sub.title}" cancelled.`)
+                              : t(`Đã kích hoạt lại "${sub.title}".`, `Reactivated "${sub.title}".`),
                           );
                         }}
                       >
-                        {isActive ? "Đánh dấu hủy" : "Kích hoạt lại"}
+                        {isActive ? t("Đánh dấu hủy", "Mark Cancelled") : t("Kích hoạt lại", "Reactivate")}
                       </Button>
                       <Button
                         size="icon"
                         variant="ghost"
                         className="h-7.5 w-7.5"
                         onClick={() => setModal({ kind: "subscription", editing: sub })}
-                        aria-label="Sửa gói đăng ký"
+                        aria-label={t("Sửa gói đăng ký", "Edit subscription")}
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </Button>
@@ -1206,9 +1462,9 @@ export default function FinancePage() {
                         className="h-7.5 w-7.5"
                         onClick={async () => {
                           await ModuleEntryRepository.remove(sub.id);
-                          toast.success("Đã xóa gói đăng ký định kỳ.");
+                          toast.success(t("Đã xóa gói đăng ký định kỳ.", "Subscription deleted."));
                         }}
-                        aria-label="Xóa gói đăng ký"
+                        aria-label={t("Xóa gói đăng ký", "Delete subscription")}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-red-500" />
                       </Button>
@@ -1225,52 +1481,66 @@ export default function FinancePage() {
       <Modal
         open={modal?.kind === "tx"}
         onClose={() => setModal(null)}
-        title={modal?.kind === "tx" && modal.editing ? "Chỉnh sửa giao dịch" : "Ghi nhận giao dịch mới"}
-        description="Số tiền bắt buộc là số nguyên VND (BR-009). EXPECTED không cộng vào số dư thực."
+        title={
+          modal?.kind === "tx" && modal.editing
+            ? t("Chỉnh sửa giao dịch", "Edit Transaction")
+            : t("Ghi nhận giao dịch mới", "Record New Transaction")
+        }
+        description={t(
+          "Số tiền lưu theo đơn vị nguyên chính xác (BR-009). EXPECTED không cộng vào số dư thực.",
+          "Stored as exact minor-unit integers (BR-009). EXPECTED does not affect confirmed balances.",
+        )}
       >
         {modal?.kind === "tx" && (
           <form onSubmit={handleTxSubmit} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="tx-type">Loại giao dịch</Label>
+                <Label htmlFor="tx-type">{t("Loại giao dịch", "Transaction Type")}</Label>
                 <Select
                   id="tx-type"
                   name="transaction_type"
                   value={txTypeUI}
                   onChange={(e) => setTxTypeUI(e.target.value as TransactionType)}
                 >
-                  <option value="EXPENSE">Chi tiêu (EXPENSE)</option>
-                  <option value="INCOME">Thu nhập (INCOME)</option>
-                  <option value="TRANSFER">Chuyển khoản nội bộ (TRANSFER)</option>
+                  <option value="EXPENSE">{t("Chi tiêu (EXPENSE)", "Expense (EXPENSE)")}</option>
+                  <option value="INCOME">{t("Thu nhập (INCOME)", "Income (INCOME)")}</option>
+                  <option value="TRANSFER">{t("Chuyển khoản nội bộ (TRANSFER)", "Internal Transfer (TRANSFER)")}</option>
                 </Select>
               </div>
               <div>
-                <Label htmlFor="tx-status">Trạng thái</Label>
+                <Label htmlFor="tx-status">{t("Trạng thái", "Status")}</Label>
                 <Select id="tx-status" name="status" defaultValue={modal.editing?.status ?? "CONFIRMED"}>
-                  <option value="CONFIRMED">Đã xác nhận (CONFIRMED)</option>
-                  <option value="EXPECTED">Dự kiến (EXPECTED)</option>
-                  <option value="CANCELLED">Đã hủy (CANCELLED)</option>
+                  <option value="CONFIRMED">{t("Đã xác nhận (CONFIRMED)", "Confirmed (CONFIRMED)")}</option>
+                  <option value="EXPECTED">{t("Dự kiến (EXPECTED)", "Expected (EXPECTED)")}</option>
+                  <option value="CANCELLED">{t("Đã hủy (CANCELLED)", "Cancelled (CANCELLED)")}</option>
                 </Select>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="tx-account">{txTypeUI === "TRANSFER" ? "Tài khoản nguồn *" : "Tài khoản *"}</Label>
+                <Label htmlFor="tx-account">
+                  {txTypeUI === "TRANSFER"
+                    ? t("Tài khoản nguồn *", "Source Account *")
+                    : t("Tài khoản *", "Account *")}
+                </Label>
                 <Select
                   id="tx-account"
                   name="account_id"
-                  defaultValue={modal.editing?.account_id ?? activeAccounts[0]?.id ?? ""}
+                  value={txAccountIdUI}
+                  onChange={(e) => setTxAccountIdUI(e.target.value)}
                   required
                 >
-                  <option value="">Chọn tài khoản...</option>
+                  <option value="">{t("Chọn tài khoản...", "Select account...")}</option>
                   {activeAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.name}</option>
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({(a.currency || "VND").toUpperCase()})
+                    </option>
                   ))}
                   {modal.editing &&
                     !activeAccounts.some((a) => a.id === modal.editing!.account_id) && (
                       <option value={modal.editing.account_id}>
-                        {accountNameMap.get(modal.editing.account_id) ?? "Tài khoản"} (Đã lưu trữ)
+                        {accountNameMap.get(modal.editing.account_id) ?? t("Tài khoản", "Account")} ({t("Đã lưu trữ", "Archived")})
                       </option>
                     )}
                 </Select>
@@ -1278,30 +1548,32 @@ export default function FinancePage() {
 
               {txTypeUI === "TRANSFER" ? (
                 <div>
-                  <Label htmlFor="tx-dest">Tài khoản đích *</Label>
+                  <Label htmlFor="tx-dest">{t("Tài khoản đích *", "Destination Account *")}</Label>
                   <Select
                     id="tx-dest"
                     name="destination_account_id"
                     defaultValue={modal.editing?.destination_account_id ?? ""}
                     required
                   >
-                    <option value="">Chọn tài khoản đích...</option>
+                    <option value="">{t("Chọn tài khoản đích...", "Select destination...")}</option>
                     {activeAccounts.map((a) => (
-                      <option key={a.id} value={a.id}>{a.name}</option>
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({(a.currency || "VND").toUpperCase()})
+                      </option>
                     ))}
                     {modal.editing?.destination_account_id &&
                       !activeAccounts.some((a) => a.id === modal.editing!.destination_account_id) && (
                         <option value={modal.editing.destination_account_id}>
-                          {accountNameMap.get(modal.editing.destination_account_id) ?? "Tài khoản"} (Đã lưu trữ)
+                          {accountNameMap.get(modal.editing.destination_account_id) ?? t("Tài khoản", "Account")} ({t("Đã lưu trữ", "Archived")})
                         </option>
                       )}
                   </Select>
                 </div>
               ) : (
                 <div>
-                  <Label htmlFor="tx-category">Danh mục</Label>
+                  <Label htmlFor="tx-category">{t("Danh mục", "Category")}</Label>
                   <Select id="tx-category" name="category_id" defaultValue={modal.editing?.category_id ?? ""}>
-                    <option value="">Chọn danh mục...</option>
+                    <option value="">{t("Chọn danh mục...", "Select category...")}</option>
                     {categories
                       .filter((c) => c.kind === txTypeUI)
                       .map((c) => (
@@ -1314,29 +1586,35 @@ export default function FinancePage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="tx-amount">Số tiền ({currency}) *</Label>
+                <Label htmlFor="tx-amount">{t("Số tiền", "Amount")} ({activeTxCurrency}) *</Label>
                 <Input
                   id="tx-amount"
                   name="amount"
-                  defaultValue={modal.editing ? formatMoneyForInput(modal.editing.amount, currency) : ""}
-                  placeholder={currency === "VND" ? "VD: 500000" : "e.g. 19.99"}
+                  defaultValue={modal.editing ? formatMoneyForInput(modal.editing.amount, activeTxCurrency) : ""}
+                  placeholder={activeTxCurrency === "VND" ? t("VD: 500000", "e.g. 500000") : "e.g. 19.99"}
                   required
                 />
               </div>
               <div>
-                <Label htmlFor="tx-date">Ngày giao dịch *</Label>
+                <Label htmlFor="tx-date">{t("Ngày giao dịch *", "Transaction Date *")}</Label>
                 <Input id="tx-date" name="transaction_date" type="date" defaultValue={modal.editing?.transaction_date ?? todayKey} required />
               </div>
             </div>
 
             <div>
-              <Label htmlFor="tx-desc">Mô tả *</Label>
-              <Input id="tx-desc" name="description" defaultValue={modal.editing?.description ?? ""} placeholder="VD: Tiền ăn, Lương tháng..." required />
+              <Label htmlFor="tx-desc">{t("Mô tả *", "Description *")}</Label>
+              <Input
+                id="tx-desc"
+                name="description"
+                defaultValue={modal.editing?.description ?? ""}
+                placeholder={t("VD: Tiền ăn, Lương tháng...", "e.g. SaaS invoice, Monthly retainer...")}
+                required
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="tx-verif">Mức xác minh</Label>
+                <Label htmlFor="tx-verif">{t("Mức xác minh", "Verification")}</Label>
                 <Select id="tx-verif" name="verification_status" defaultValue={modal.editing?.verification_status ?? "USER_REPORTED"}>
                   <option value="USER_REPORTED">USER_REPORTED</option>
                   <option value="VERIFIED">VERIFIED</option>
@@ -1344,50 +1622,80 @@ export default function FinancePage() {
                 </Select>
               </div>
               <div>
-                <Label htmlFor="tx-ref">Tham chiếu nguồn</Label>
+                <Label htmlFor="tx-ref">{t("Tham chiếu nguồn", "Source Reference")}</Label>
                 <Input id="tx-ref" name="source_reference" defaultValue={modal.editing?.source_reference ?? ""} />
               </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
-              <Button type="submit">{modal.editing ? "Lưu thay đổi" : "Lưu giao dịch"}</Button>
+              <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
+              <Button type="submit">
+                {modal.editing ? t("Lưu thay đổi", "Save Changes") : t("Lưu giao dịch", "Save Transaction")}
+              </Button>
             </div>
           </form>
         )}
       </Modal>
 
-      <Modal open={modal?.kind === "account"} onClose={() => setModal(null)} title="Thêm tài khoản tài chính cục bộ">
+      <Modal
+        open={modal?.kind === "account"}
+        onClose={() => setModal(null)}
+        title={t("Thêm tài khoản tài chính cục bộ", "Add Local Financial Account")}
+      >
         <form onSubmit={handleAccountSubmit} className="space-y-3">
           <div>
-            <Label htmlFor="acc-name">Tên tài khoản *</Label>
-            <Input id="acc-name" name="name" placeholder="VD: Vietcombank chi tiêu..." required />
+            <Label htmlFor="acc-name">{t("Tên tài khoản *", "Account Name *")}</Label>
+            <Input
+              id="acc-name"
+              name="name"
+              placeholder={t("VD: Vietcombank chi tiêu...", "e.g. Mercury Business Checking...")}
+              required
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="acc-type">Loại tài khoản</Label>
+              <Label htmlFor="acc-type">{t("Loại tài khoản", "Account Type")}</Label>
               <Select id="acc-type" name="account_type" defaultValue="BANK">
                 {(Object.keys(ACCOUNT_TYPE_LABELS) as AccountType[]).map((k) => (
-                  <option key={k} value={k}>{ACCOUNT_TYPE_LABELS[k]}</option>
+                  <option key={k} value={k}>
+                    {t(ACCOUNT_TYPE_LABELS[k].vi, ACCOUNT_TYPE_LABELS[k].en)}
+                  </option>
                 ))}
               </Select>
             </div>
             <div>
-              <Label htmlFor="acc-opening">Số dư đầu kỳ ({currency})</Label>
+              <Label htmlFor="acc-currency">{t("Đơn vị tiền tệ", "Currency")}</Label>
+              <Select
+                id="acc-currency"
+                name="currency"
+                value={newAccCurrencyUI}
+                onChange={(e) => setNewAccCurrencyUI(e.target.value)}
+              >
+                {Object.values(SUPPORTED_CURRENCIES).map((spec) => (
+                  <option key={spec.code} value={spec.code}>
+                    {locale === "en" ? spec.nameEn : spec.nameVi}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="acc-opening">{t("Số dư đầu kỳ", "Opening Balance")} ({newAccCurrencyUI})</Label>
               <Input id="acc-opening" name="opening_balance" defaultValue="0" required />
+            </div>
+            <div>
+              <Label htmlFor="acc-reserved">{t("Quỹ dự phòng", "Reserved Funds")} ({newAccCurrencyUI})</Label>
+              <Input id="acc-reserved" name="reserved_amount" defaultValue="0" />
             </div>
           </div>
           <div>
-            <Label htmlFor="acc-reserved">Quỹ dự phòng tách riêng ({currency})</Label>
-            <Input id="acc-reserved" name="reserved_amount" defaultValue="0" />
-          </div>
-          <div>
-            <Label htmlFor="acc-notes">Ghi chú</Label>
+            <Label htmlFor="acc-notes">{t("Ghi chú", "Notes")}</Label>
             <Input id="acc-notes" name="notes" />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
-            <Button type="submit">Lưu tài khoản</Button>
+            <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
+            <Button type="submit">{t("Lưu tài khoản", "Save Account")}</Button>
           </div>
         </form>
       </Modal>
@@ -1395,44 +1703,63 @@ export default function FinancePage() {
       <Modal
         open={modal?.kind === "reserved"}
         onClose={() => setModal(null)}
-        title={modal?.kind === "reserved" ? `Quỹ dự phòng — ${modal.account.name}` : ""}
+        title={modal?.kind === "reserved" ? `${t("Quỹ dự phòng", "Reserved Funds")} — ${modal.account.name}` : ""}
       >
         {modal?.kind === "reserved" && (
           <form onSubmit={handleReservedSubmit} className="space-y-3">
             <div>
-              <Label htmlFor="res-amt">Số tiền dự phòng tách riêng ({currency})</Label>
-              <Input id="res-amt" name="reserved_amount" defaultValue={formatMoneyForInput(modal.account.reserved_amount, currency)} required />
+              <Label htmlFor="res-amt">
+                {t("Số tiền dự phòng tách riêng", "Reserved Amount")} ({(modal.account.currency || "VND").toUpperCase()})
+              </Label>
+              <Input
+                id="res-amt"
+                name="reserved_amount"
+                defaultValue={formatMoneyForInput(
+                  modal.account.reserved_amount,
+                  (modal.account.currency || "VND").toUpperCase(),
+                )}
+                required
+              />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
-              <Button type="submit">Cập nhật</Button>
+              <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
+              <Button type="submit">{t("Cập nhật", "Update")}</Button>
             </div>
           </form>
         )}
       </Modal>
 
-      <Modal open={modal?.kind === "category"} onClose={() => setModal(null)} title="Thêm danh mục thu/chi tuỳ chỉnh">
+      <Modal
+        open={modal?.kind === "category"}
+        onClose={() => setModal(null)}
+        title={t("Thêm danh mục thu/chi tuỳ chỉnh", "Add Custom Category")}
+      >
         <form onSubmit={handleCategorySubmit} className="space-y-3">
           <div>
-            <Label htmlFor="cat-name">Tên danh mục *</Label>
-            <Input id="cat-name" name="name" placeholder="VD: Đầu tư sách, Quà tặng..." required />
+            <Label htmlFor="cat-name">{t("Tên danh mục *", "Category Name *")}</Label>
+            <Input
+              id="cat-name"
+              name="name"
+              placeholder={t("VD: Đầu tư sách, Quà tặng...", "e.g. Cloud Infra, Books...")}
+              required
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="cat-kind">Loại</Label>
+              <Label htmlFor="cat-kind">{t("Loại", "Type")}</Label>
               <Select id="cat-kind" name="kind" defaultValue="EXPENSE">
-                <option value="EXPENSE">Chi tiêu (EXPENSE)</option>
-                <option value="INCOME">Thu nhập (INCOME)</option>
+                <option value="EXPENSE">{t("Chi tiêu (EXPENSE)", "Expense (EXPENSE)")}</option>
+                <option value="INCOME">{t("Thu nhập (INCOME)", "Income (INCOME)")}</option>
               </Select>
             </div>
             <div>
-              <Label htmlFor="cat-color">Màu hiển thị</Label>
+              <Label htmlFor="cat-color">{t("Màu hiển thị", "Color")}</Label>
               <Input id="cat-color" name="color" type="color" defaultValue="#6366f1" className="h-9 p-1" />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
-            <Button type="submit">Thêm danh mục</Button>
+            <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
+            <Button type="submit">{t("Thêm danh mục", "Add Category")}</Button>
           </div>
         </form>
       </Modal>
@@ -1440,15 +1767,19 @@ export default function FinancePage() {
       <Modal
         open={modal?.kind === "budget"}
         onClose={() => setModal(null)}
-        title={modal?.kind === "budget" && modal.editing ? "Cập nhật hạn mức ngân sách" : "Thiết lập ngân sách danh mục"}
+        title={
+          modal?.kind === "budget" && modal.editing
+            ? t("Cập nhật hạn mức ngân sách", "Update Budget Limit")
+            : t("Thiết lập ngân sách danh mục", "Create Category Budget")
+        }
       >
         {modal?.kind === "budget" && (
           <form onSubmit={handleBudgetSubmit} className="space-y-3">
             {!modal.editing && (
               <div>
-                <Label>Danh mục chi tiêu *</Label>
+                <Label>{t("Danh mục chi tiêu *", "Expense Category *")}</Label>
                 <Select name="category_id" required>
-                  <option value="">Chọn danh mục...</option>
+                  <option value="">{t("Chọn danh mục...", "Select category...")}</option>
                   {categories.filter((c) => c.kind === "EXPENSE").map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
@@ -1456,84 +1787,96 @@ export default function FinancePage() {
               </div>
             )}
             <div>
-              <Label>Hạn mức phân bổ ({currency}) *</Label>
+              <Label>{t("Hạn mức phân bổ", "Allocated Limit")} ({currency}) *</Label>
               <Input
                 name="allocated_amount"
                 defaultValue={modal.editing ? formatMoneyForInput(modal.editing.allocated_amount, currency) : ""}
-                placeholder={currency === "VND" ? "VD: 4000000" : "e.g. 500.00"}
+                placeholder={currency === "VND" ? t("VD: 4000000", "e.g. 4000000") : "e.g. 500.00"}
                 required
               />
             </div>
             {!modal.editing && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label>Từ ngày</Label>
+                  <Label>{t("Từ ngày", "Start Date")}</Label>
                   <Input name="period_start" type="date" defaultValue={monthStart} required />
                 </div>
                 <div>
-                  <Label>Đến ngày</Label>
+                  <Label>{t("Đến ngày", "End Date")}</Label>
                   <Input name="period_end" type="date" defaultValue={monthEnd} required />
                 </div>
               </div>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
-              <Button type="submit">Lưu ngân sách</Button>
+              <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
+              <Button type="submit">{t("Lưu ngân sách", "Save Budget")}</Button>
             </div>
           </form>
         )}
       </Modal>
 
-      <Modal open={modal?.kind === "debt"} onClose={() => setModal(null)} title="Thêm nghĩa vụ nợ / trả góp">
+      <Modal
+        open={modal?.kind === "debt"}
+        onClose={() => setModal(null)}
+        title={t("Thêm nghĩa vụ nợ / trả góp", "Add Debt / Installment")}
+      >
         <form onSubmit={handleDebtSubmit} className="space-y-3">
           <div>
-            <Label>Chủ nợ / Tổ chức *</Label>
+            <Label>{t("Chủ nợ / Tổ chức *", "Creditor / Lender *")}</Label>
             <Input name="creditor" required />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Dư nợ còn lại ({currency}) *</Label>
+              <Label>{t("Dư nợ còn lại", "Outstanding Balance")} ({currency}) *</Label>
               <Input name="outstanding_amount" required />
             </div>
             <div>
-              <Label>Trả góp mỗi kỳ (tùy chọn)</Label>
+              <Label>{t("Trả góp mỗi kỳ (tùy chọn)", "Installment (optional)")}</Label>
               <Input name="installment_amount" />
             </div>
           </div>
           <div>
-            <Label>Ngày đến hạn kỳ tiếp theo</Label>
+            <Label>{t("Ngày đến hạn kỳ tiếp theo", "Next Due Date")}</Label>
             <Input name="due_date" type="date" />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
-            <Button type="submit">Lưu khoản nợ</Button>
+            <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
+            <Button type="submit">{t("Lưu khoản nợ", "Save Debt")}</Button>
           </div>
         </form>
       </Modal>
 
-      <Modal open={modal?.kind === "goal"} onClose={() => setModal(null)} title="Thêm mục tiêu tài chính">
+      <Modal
+        open={modal?.kind === "goal"}
+        onClose={() => setModal(null)}
+        title={t("Thêm mục tiêu tài chính", "Add Financial Goal")}
+      >
         <form onSubmit={handleGoalSubmit} className="space-y-3">
           <div>
-            <Label>Tên mục tiêu *</Label>
-            <Input name="title" placeholder="VD: Quỹ khẩn cấp 6 tháng" required />
+            <Label>{t("Tên mục tiêu *", "Goal Title *")}</Label>
+            <Input
+              name="title"
+              placeholder={t("VD: Quỹ khẩn cấp 6 tháng", "e.g. 6-Month Runway Fund")}
+              required
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Mục tiêu ({currency}) *</Label>
+              <Label>{t("Mục tiêu", "Target")} ({currency}) *</Label>
               <Input name="target_value" required />
             </div>
             <div>
-              <Label>Hiện đạt ({currency})</Label>
+              <Label>{t("Hiện đạt", "Current")} ({currency})</Label>
               <Input name="current_value" defaultValue="0" />
             </div>
           </div>
           <div>
-            <Label>Ngày mục tiêu</Label>
+            <Label>{t("Ngày mục tiêu", "Target Date")}</Label>
             <Input name="target_date" type="date" />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
-            <Button type="submit">Lưu mục tiêu</Button>
+            <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
+            <Button type="submit">{t("Lưu mục tiêu", "Save Goal")}</Button>
           </div>
         </form>
       </Modal>
@@ -1541,17 +1884,24 @@ export default function FinancePage() {
       <Modal
         open={modal?.kind === "goalProgress"}
         onClose={() => setModal(null)}
-        title={modal?.kind === "goalProgress" ? `Cập nhật tiến độ — ${modal.goal.title}` : ""}
+        title={modal?.kind === "goalProgress" ? `${t("Cập nhật tiến độ", "Update Progress")} — ${modal.goal.title}` : ""}
       >
         {modal?.kind === "goalProgress" && (
           <form onSubmit={handleGoalProgressSubmit} className="space-y-3">
             <div>
-              <Label htmlFor="gp-val">Giá trị hiện đạt mới ({currency})</Label>
-              <Input id="gp-val" name="current_value" defaultValue={formatMoneyForInput(modal.goal.current_value, currency)} required />
+              <Label htmlFor="gp-val">
+                {t("Giá trị hiện đạt mới", "New Current Value")} ({(modal.goal.unit || currency).toUpperCase()})
+              </Label>
+              <Input
+                id="gp-val"
+                name="current_value"
+                defaultValue={formatMoneyForInput(modal.goal.current_value, (modal.goal.unit || currency).toUpperCase())}
+                required
+              />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
-              <Button type="submit">Cập nhật tiến độ</Button>
+              <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
+              <Button type="submit">{t("Cập nhật tiến độ", "Update Progress")}</Button>
             </div>
           </form>
         )}
@@ -1562,25 +1912,25 @@ export default function FinancePage() {
         onClose={() => setModal(null)}
         title={
           modal?.kind === "subscription" && modal.editing
-            ? "Chỉnh sửa đăng ký định kỳ"
-            : "Thêm gói đăng ký định kỳ"
+            ? t("Chỉnh sửa đăng ký định kỳ", "Edit Subscription")
+            : t("Thêm gói đăng ký định kỳ", "Add Recurring Subscription")
         }
       >
         {modal?.kind === "subscription" && (
           <form onSubmit={handleSubscriptionSubmit} className="space-y-3">
             <div>
-              <Label htmlFor="sub-title">Tên dịch vụ / gói phần mềm *</Label>
+              <Label htmlFor="sub-title">{t("Tên dịch vụ / gói phần mềm *", "Service / SaaS Name *")}</Label>
               <Input
                 id="sub-title"
                 name="title"
                 required
                 defaultValue={modal.editing?.title ?? ""}
-                placeholder="VD: Canva Pro, ChatGPT Plus, Hosting..."
+                placeholder={t("VD: Canva Pro, ChatGPT Plus, Hosting...", "e.g. Canva Pro, ChatGPT Plus, Vercel...")}
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="sub-amount">Chi phí mỗi tháng ({currency}) *</Label>
+                <Label htmlFor="sub-amount">{t("Chi phí mỗi tháng", "Monthly Cost")} ({currency}) *</Label>
                 <Input
                   id="sub-amount"
                   name="amount"
@@ -1590,11 +1940,11 @@ export default function FinancePage() {
                       ? formatMoneyForInput(modal.editing.metric_value, currency)
                       : ""
                   }
-                  placeholder={currency === "VND" ? "VD: 150000" : "e.g. 15.00"}
+                  placeholder={currency === "VND" ? t("VD: 150000", "e.g. 150000") : "e.g. 15.00"}
                 />
               </div>
               <div>
-                <Label htmlFor="sub-date">Ngày gia hạn / rà soát</Label>
+                <Label htmlFor="sub-date">{t("Ngày gia hạn / rà soát", "Renewal / Review Date")}</Label>
                 <Input
                   id="sub-date"
                   name="entry_date"
@@ -1605,30 +1955,30 @@ export default function FinancePage() {
               </div>
             </div>
             <div>
-              <Label htmlFor="sub-status">Trạng thái</Label>
+              <Label htmlFor="sub-status">{t("Trạng thái", "Status")}</Label>
               <Select
                 id="sub-status"
                 name="status"
                 defaultValue={modal.editing?.status ?? "ACTIVE"}
               >
-                <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
-                <option value="PAUSED">Tạm dừng (PAUSED)</option>
-                <option value="CANCELLED">Đã hủy (CANCELLED)</option>
+                <option value="ACTIVE">{t("Đang hoạt động (ACTIVE)", "Active (ACTIVE)")}</option>
+                <option value="PAUSED">{t("Tạm dừng (PAUSED)", "Paused (PAUSED)")}</option>
+                <option value="CANCELLED">{t("Đã hủy (CANCELLED)", "Cancelled (CANCELLED)")}</option>
               </Select>
             </div>
             <div>
-              <Label htmlFor="sub-detail">Ghi chú chu kỳ / điều kiện hủy</Label>
+              <Label htmlFor="sub-detail">{t("Ghi chú chu kỳ / điều kiện hủy", "Billing cycle / cancellation notes")}</Label>
               <Input
                 id="sub-detail"
                 name="detail"
                 defaultValue={modal.editing?.detail ?? ""}
-                placeholder="VD: Tắt gia hạn tự động trước ngày 25..."
+                placeholder={t("VD: Tắt gia hạn tự động trước ngày 25...", "e.g. Cancel auto-renew before the 25th...")}
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setModal(null)}>Hủy</Button>
+              <Button variant="outline" onClick={() => setModal(null)}>{t("Hủy", "Cancel")}</Button>
               <Button type="submit">
-                {modal.editing ? "Lưu thay đổi" : "Lưu đăng ký"}
+                {modal.editing ? t("Lưu thay đổi", "Save Changes") : t("Lưu đăng ký", "Save Subscription")}
               </Button>
             </div>
           </form>

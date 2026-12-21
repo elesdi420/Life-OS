@@ -166,3 +166,46 @@ export function formatLiveClock(
   }).format(date);
   return { weekday, dateStr, timeStr };
 }
+
+export function getCalendarWeekdayHeaders(
+  locale: "vi" | "en",
+  weekStartsOn: 1 | 0,
+): string[] {
+  if (locale === "en") {
+    return weekStartsOn === 0
+      ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+      : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  }
+  return weekStartsOn === 0
+    ? ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
+    : ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+}
+
+export function buildCalendarMonthGrid(
+  year: number,
+  monthIndex: number,
+  weekStartsOn: 1 | 0 = 1,
+): Array<{ dateKey: string; inMonth: boolean; dayNum: number; weekday: number }> {
+  const first = new Date(Date.UTC(year, monthIndex, 1));
+  const firstDow = first.getUTCDay(); // 0=Sun..6=Sat
+  const offset =
+    weekStartsOn === 0 ? firstDow : firstDow === 0 ? 6 : firstDow - 1;
+  const start = new Date(Date.UTC(year, monthIndex, 1 - offset));
+
+  const cells = [];
+  for (let i = 0; i < 42; i += 1) {
+    const d = new Date(start);
+    d.setUTCDate(start.getUTCDate() + i);
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth();
+    const day = d.getUTCDate();
+    const dow = d.getUTCDay();
+    cells.push({
+      dateKey: `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+      inMonth: m === monthIndex,
+      dayNum: day,
+      weekday: dow === 0 ? 7 : dow, // 1=Mon..7=Sun
+    });
+  }
+  return cells;
+}

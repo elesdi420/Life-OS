@@ -218,4 +218,119 @@ describe("Finance Domain Rules (BR-007, BR-008, BR-009, BR-016, AC-010..AC-015)"
     expect(formatMoneyForInput(1999, "USD")).toBe("19.99");
     expect(formatMoneyForInput(1500000, "VND")).toBe("1500000");
   });
+
+  it("BL-003: isolates mixed-currency accounts & transactions instead of summing VND đồng with USD cents", () => {
+    const usdAccount: Account = {
+      ...baseAccount,
+      id: "acc-usd",
+      name: "Mercury Checking",
+      opening_balance: 10000, // $100.00
+      reserved_amount: 1000, // $10.00
+      currency: "USD",
+    };
+
+    const mixedTxs: Transaction[] = [
+      {
+        id: "tx-vnd-in",
+        account_id: "acc-bank",
+        destination_account_id: null,
+        transaction_type: "INCOME",
+        amount: 2000000, // 2,000,000 VND
+        category_id: "cat-inc",
+        status: "CONFIRMED",
+        verification_status: "USER_REPORTED",
+        transaction_date: "2026-12-10",
+        description: "Thu VND",
+        source_reference: null,
+        created_at: "2026-12-10T00:00:00.000Z",
+        updated_at: "2026-12-10T00:00:00.000Z",
+        is_demo: false,
+      },
+      {
+        id: "tx-usd-in",
+        account_id: "acc-usd",
+        destination_account_id: null,
+        transaction_type: "INCOME",
+        amount: 5000, // $50.00
+        category_id: "cat-inc",
+        status: "CONFIRMED",
+        verification_status: "USER_REPORTED",
+        transaction_date: "2026-12-11",
+        description: "Stripe Payout",
+        source_reference: null,
+        created_at: "2026-12-11T00:00:00.000Z",
+        updated_at: "2026-12-11T00:00:00.000Z",
+        is_demo: false,
+      },
+      {
+        id: "tx-usd-out",
+        account_id: "acc-usd",
+        destination_account_id: null,
+        transaction_type: "EXPENSE",
+        amount: 2000, // $20.00
+        category_id: "cat-food",
+        status: "CONFIRMED",
+        verification_status: "USER_REPORTED",
+        transaction_date: "2026-12-12",
+        description: "Hosting",
+        source_reference: null,
+        created_at: "2026-12-12T00:00:00.000Z",
+        updated_at: "2026-12-12T00:00:00.000Z",
+        is_demo: false,
+      },
+    ];
+
+    const vndSummary = calculateFinanceSummary({
+      accounts: [baseAccount, usdAccount],
+      transactions: mixedTxs,
+      budgets: [],
+      categories,
+      debts: [],
+      currency: "VND",
+    });
+
+    expect(vndSummary.hasMixedCurrencies).toBe(true);
+    expect(vndSummary.currenciesPresent).toEqual(["USD", "VND"]);
+    expect(vndSummary.effectiveCurrency).toBe("VND");
+    expect(vndSummary.allAccountBalances).toHaveLength(2);
+    expect(vndSummary.accountBalances).toHaveLength(1);
+    expect(vndSummary.totalRecordedBalance).toBe(12000000);
+    expect(vndSummary.totalAvailableFunds).toBe(10000000);
+    expect(vndSummary.totalConfirmedIncome).toBe(2000000);
+    expect(vndSummary.totalConfirmedExpenses).toBe(0);
+
+    const usdSummary = calculateFinanceSummary({
+      accounts: [baseAccount, usdAccount],
+      transactions: mixedTxs,
+      budgets: [],
+      categories,
+      debts: [],
+      currency: "USD",
+    });
+
+    expect(usdSummary.effectiveCurrency).toBe("USD");
+    expect(usdSummary.accountBalances).toHaveLength(1);
+    expect(usdSummary.totalRecordedBalance).toBe(13000); // $130.00
+    expect(usdSummary.totalReservedFunds).toBe(1000); // $10.00
+    expect(usdSummary.totalAvailableFunds).toBe(12000); // $120.00
+    expect(usdSummary.totalConfirmedIncome).toBe(5000);
+    expect(usdSummary.totalConfirmedExpenses).toBe(2000);
+    expect(usdSummary.netCashFlow).toBe(3000);
+    expect(usdSummary.balancesByCurrency).toEqual([
+      {
+        currency: "USD",
+        recordedBalance: 13000,
+        reservedFunds: 1000,
+        availableFunds: 12000,
+        accountCount: 1,
+      },
+      {
+        currency: "VND",
+        recordedBalance: 12000000,
+        reservedFunds: 2000000,
+        availableFunds: 10000000,
+        accountCount: 1,
+      },
+    ]);
+  });
 });

@@ -10,7 +10,8 @@ import type {
   ThemePreference,
   UserProfile,
 } from "@/domain/entities/types";
-import { MODULE_META, PRIORITY_META } from "@/domain/rules/taskRules";
+import { getModuleLabel, MODULE_META, PRIORITY_META } from "@/domain/rules/taskRules";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import { SettingsRepository, WorkspaceRepository } from "@/lib/repositories";
 import { useUserProfile } from "@/hooks/usePersonalOS";
 import { useTheme } from "@/components/layout/ThemeProvider";
@@ -30,17 +31,19 @@ import {
 } from "@/components/ui/primitives";
 
 const WEEKDAYS = [
-  { id: 1, label: "T2" },
-  { id: 2, label: "T3" },
-  { id: 3, label: "T4" },
-  { id: 4, label: "T5" },
-  { id: 5, label: "T6" },
-  { id: 6, label: "T7" },
-  { id: 7, label: "CN" },
+  { id: 1, vi: "T2", en: "Mon" },
+  { id: 2, vi: "T3", en: "Tue" },
+  { id: 3, vi: "T4", en: "Wed" },
+  { id: 4, vi: "T5", en: "Thu" },
+  { id: 5, vi: "T6", en: "Fri" },
+  { id: 6, vi: "T7", en: "Sat" },
+  { id: 7, vi: "CN", en: "Sun" },
 ];
 
 function SettingsForm({ profile }: { profile: UserProfile }) {
   const { setTheme } = useTheme();
+  const appLocale = resolveAppLocale(profile.locale);
+  const t = (vi: string, en: string) => tr(appLocale, vi, en);
 
   const [displayName, setDisplayName] = useState(profile.display_name);
   const [email, setEmail] = useState(profile.email ?? "");
@@ -110,9 +113,16 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
         },
       });
       await setTheme(themePref);
-      toast.success("Đã lưu cấu hình cá nhân & hệ thống.");
+      const nextLocale = resolveAppLocale(locale);
+      toast.success(
+        tr(
+          nextLocale,
+          "Đã lưu cấu hình cá nhân & hệ thống.",
+          "Saved personal & system settings.",
+        ),
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể lưu cài đặt.");
+      toast.error(err instanceof Error ? err.message : t("Không thể lưu cài đặt.", "Could not save settings."));
     }
   };
 
@@ -120,14 +130,17 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
     <form onSubmit={handleSave} className="space-y-5">
       <Card>
         <CardHeader>
-          <CardTitle>Hồ sơ & Định dạng khu vực</CardTitle>
+          <CardTitle>{t("Hồ sơ & Định dạng khu vực", "Profile & Regional Format")}</CardTitle>
           <CardDescription>
-            Cấu hình ngôn ngữ (EN/VI), tiền tệ toàn cầu (USD/VND/EUR/SGD), múi giờ và lịch làm việc mặc định.
+            {t(
+              "Cấu hình ngôn ngữ (EN/VI), tiền tệ toàn cầu (USD/VND/EUR/SGD), múi giờ và lịch làm việc mặc định.",
+              "Configure interface language (EN/VI), default currency (USD/VND/EUR/SGD), timezone, and schedule defaults.",
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
-            <Label htmlFor="set-name">Tên hiển thị</Label>
+            <Label htmlFor="set-name">{t("Tên hiển thị", "Display Name")}</Label>
             <Input
               id="set-name"
               value={displayName}
@@ -136,17 +149,17 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
             />
           </div>
           <div>
-            <Label htmlFor="set-email">Email cá nhân (tùy chọn)</Label>
+            <Label htmlFor="set-email">{t("Email cá nhân (tùy chọn)", "Personal Email (optional)")}</Label>
             <Input
               id="set-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="khongbatbuoc@example.com"
+              placeholder="optional@example.com"
             />
           </div>
           <div>
-            <Label htmlFor="set-tz">Múi giờ (BR-019)</Label>
+            <Label htmlFor="set-tz">{t("Múi giờ (BR-019)", "Timezone (BR-019)")}</Label>
             <Select
               id="set-tz"
               value={timezone}
@@ -162,7 +175,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
             </Select>
           </div>
           <div>
-            <Label htmlFor="set-locale">Ngôn ngữ giao diện</Label>
+            <Label htmlFor="set-locale">{t("Ngôn ngữ giao diện", "Interface Language")}</Label>
             <Select
               id="set-locale"
               value={locale}
@@ -173,32 +186,32 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
             </Select>
           </div>
           <div>
-            <Label htmlFor="set-currency">Đơn vị tiền tệ</Label>
+            <Label htmlFor="set-currency">{t("Đơn vị tiền tệ", "Default Currency")}</Label>
             <Select
               id="set-currency"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
             >
-              <option value="VND">VND (₫ — Số nguyên)</option>
+              <option value="VND">{t("VND (₫ — Số nguyên)", "VND (₫ — Integer)")}</option>
               <option value="USD">USD ($ — Cent integer)</option>
               <option value="EUR">EUR (€ — Cent integer)</option>
               <option value="SGD">SGD (S$ — Cent integer)</option>
             </Select>
           </div>
           <div>
-            <Label htmlFor="set-theme">Giao diện (AC-029)</Label>
+            <Label htmlFor="set-theme">{t("Giao diện (AC-029)", "Appearance (AC-029)")}</Label>
             <Select
               id="set-theme"
               value={themePref}
               onChange={(e) => setThemePref(e.target.value as ThemePreference)}
             >
-              <option value="system">Theo hệ thống (System)</option>
-              <option value="light">Sáng (Light)</option>
-              <option value="dark">Tối (Dark)</option>
+              <option value="system">{t("Theo hệ thống (System)", "System Default")}</option>
+              <option value="light">{t("Sáng (Light)", "Light")}</option>
+              <option value="dark">{t("Tối (Dark)", "Dark")}</option>
             </Select>
           </div>
           <div>
-            <Label htmlFor="set-datefmt">Định dạng ngày</Label>
+            <Label htmlFor="set-datefmt">{t("Định dạng ngày", "Date Format")}</Label>
             <Select
               id="set-datefmt"
               value={dateFormat}
@@ -206,30 +219,30 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
                 setDateFormat(e.target.value as "DD/MM/YYYY" | "YYYY-MM-DD")
               }
             >
-              <option value="DD/MM/YYYY">DD/MM/YYYY (Mặc định VN)</option>
+              <option value="DD/MM/YYYY">{t("DD/MM/YYYY (Mặc định VN)", "DD/MM/YYYY")}</option>
               <option value="YYYY-MM-DD">YYYY-MM-DD (ISO)</option>
             </Select>
           </div>
           <div>
-            <Label htmlFor="set-timefmt">Định dạng giờ</Label>
+            <Label htmlFor="set-timefmt">{t("Định dạng giờ", "Time Format")}</Label>
             <Select
               id="set-timefmt"
               value={timeFormat}
               onChange={(e) => setTimeFormat(e.target.value as "24h" | "12h")}
             >
-              <option value="24h">24 giờ</option>
-              <option value="12h">12 giờ (AM/PM)</option>
+              <option value="24h">{t("24 giờ", "24-hour")}</option>
+              <option value="12h">{t("12 giờ (AM/PM)", "12-hour (AM/PM)")}</option>
             </Select>
           </div>
           <div>
-            <Label htmlFor="set-weekstart">Ngày bắt đầu tuần</Label>
+            <Label htmlFor="set-weekstart">{t("Ngày bắt đầu tuần", "Week Starts On")}</Label>
             <Select
               id="set-weekstart"
               value={String(weekStartsOn)}
               onChange={(e) => setWeekStartsOn(Number(e.target.value) as 1 | 0)}
             >
-              <option value="1">Thứ 2 (Monday)</option>
-              <option value="0">Chủ nhật (Sunday)</option>
+              <option value="1">{t("Thứ 2 (Monday)", "Monday")}</option>
+              <option value="0">{t("Chủ nhật (Sunday)", "Sunday")}</option>
             </Select>
           </div>
         </CardContent>
@@ -237,11 +250,11 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Lịch làm việc & Mặc định vận hành</CardTitle>
+          <CardTitle>{t("Lịch làm việc & Mặc định vận hành", "Working Schedule & Operational Defaults")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <Label>Ngày làm việc trong tuần</Label>
+            <Label>{t("Ngày làm việc trong tuần", "Working Days")}</Label>
             <div className="flex flex-wrap gap-1.5">
               {WEEKDAYS.map((d) => {
                 const active = workDays.includes(d.id);
@@ -252,7 +265,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
                     variant={active ? "primary" : "outline"}
                     onClick={() => toggleDay(d.id)}
                   >
-                    {d.label}
+                    {t(d.vi, d.en)}
                   </Button>
                 );
               })}
@@ -261,7 +274,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
-              <Label htmlFor="set-start">Giờ bắt đầu</Label>
+              <Label htmlFor="set-start">{t("Giờ bắt đầu", "Start Time")}</Label>
               <Input
                 id="set-start"
                 type="time"
@@ -270,7 +283,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
               />
             </div>
             <div>
-              <Label htmlFor="set-end">Giờ kết thúc</Label>
+              <Label htmlFor="set-end">{t("Giờ kết thúc", "End Time")}</Label>
               <Input
                 id="set-end"
                 type="time"
@@ -279,7 +292,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
               />
             </div>
             <div>
-              <Label htmlFor="set-def-mod">Phân hệ công việc mặc định</Label>
+              <Label htmlFor="set-def-mod">{t("Phân hệ công việc mặc định", "Default Task Module")}</Label>
               <Select
                 id="set-def-mod"
                 value={defaultModule}
@@ -287,13 +300,13 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
               >
                 {(Object.keys(MODULE_META) as TaskModule[]).map((m) => (
                   <option key={m} value={m}>
-                    {MODULE_META[m].label}
+                    {getModuleLabel(m, appLocale)}
                   </option>
                 ))}
               </Select>
             </div>
             <div>
-              <Label htmlFor="set-def-prio">Ưu tiên mặc định</Label>
+              <Label htmlFor="set-def-prio">{t("Ưu tiên mặc định", "Default Priority")}</Label>
               <Select
                 id="set-def-prio"
                 value={defaultPriority}
@@ -309,7 +322,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
               </Select>
             </div>
             <div>
-              <Label htmlFor="set-bgt-warn">Ngưỡng cảnh báo ngân sách (%)</Label>
+              <Label htmlFor="set-bgt-warn">{t("Ngưỡng cảnh báo ngân sách (%)", "Budget Warning Threshold (%)")}</Label>
               <Input
                 id="set-bgt-warn"
                 type="number"
@@ -335,10 +348,21 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
               />
               <div className="text-xs leading-relaxed">
                 <p className="font-semibold text-slate-900 dark:text-slate-100">
-                  Hiển thị các Phân hệ Đời sống mở rộng trên thanh bên (Optional Life Modules)
+                  {t(
+                    "Hiển thị các Phân hệ Đời sống mở rộng trên thanh bên (Optional Life Modules)",
+                    "Show Optional Life Modules in Sidebar",
+                  )}
                 </p>
                 <p className="mt-0.5 text-slate-500 dark:text-slate-400">
-                  Bật/tắt 4 mục phụ <code>/career</code>, <code>/learning</code>, <code>/health</code>, <code>/life</code> (mặc định chỉ tự bật với Persona <strong>Life Reset</strong>). Phần <strong>Đăng ký định kỳ (Subscriptions)</strong> đã được gộp sẵn trong mục <strong>Tài chính</strong>.
+                  {appLocale === "en" ? (
+                    <>
+                      Toggle the 4 secondary modules <code>/career</code>, <code>/learning</code>, <code>/health</code>, and <code>/life</code> (auto-enabled only for the <strong>Life Reset</strong> persona). <strong>Recurring Subscriptions</strong> are consolidated directly inside <strong>Finance</strong>.
+                    </>
+                  ) : (
+                    <>
+                      Bật/tắt 4 mục phụ <code>/career</code>, <code>/learning</code>, <code>/health</code>, <code>/life</code> (mặc định chỉ tự bật với Persona <strong>Life Reset</strong>). Phần <strong>Đăng ký định kỳ (Subscriptions)</strong> đã được gộp sẵn trong mục <strong>Tài chính</strong>.
+                    </>
+                  )}
                 </p>
               </div>
             </label>
@@ -347,7 +371,7 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
           <div className="flex justify-end">
             <Button type="submit">
               <Save className="h-4 w-4" />
-              Lưu tất cả cài đặt
+              {t("Lưu tất cả cài đặt", "Save All Settings")}
             </Button>
           </div>
         </CardContent>
@@ -358,18 +382,25 @@ function SettingsForm({ profile }: { profile: UserProfile }) {
 
 export default function SettingsPage() {
   const profile = useUserProfile();
+  const locale = resolveAppLocale(profile?.locale);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const [resetOpen, setResetOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
 
   const handleResetAll = async () => {
     if (confirmText.trim().toUpperCase() !== "RESET") {
-      toast.error("Vui lòng nhập chính xác chữ RESET để xác nhận.");
+      toast.error(t("Vui lòng nhập chính xác chữ RESET để xác nhận.", "Please type RESET exactly to confirm."));
       return;
     }
     await WorkspaceRepository.resetAllData();
     setConfirmText("");
     setResetOpen(false);
-    toast.success("Đã đặt lại toàn bộ dữ liệu cục bộ về không gian trống sạch.");
+    toast.success(
+      t(
+        "Đã đặt lại toàn bộ dữ liệu cục bộ về không gian trống sạch.",
+        "All local workspace data has been reset to a clean slate.",
+      ),
+    );
   };
 
   return (
@@ -377,16 +408,19 @@ export default function SettingsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Cài đặt hệ thống — Settings
+            {t("Cài đặt hệ thống — Settings", "Settings")}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Tùy biến hồ sơ chủ sở hữu, múi giờ, tiền tệ, lịch làm việc, giao diện và quản trị dữ liệu cục bộ (FR-012).
+            {t(
+              "Tùy biến hồ sơ chủ sở hữu, múi giờ, tiền tệ, lịch làm việc, giao diện và quản trị dữ liệu cục bộ (FR-012).",
+              "Customize owner profile, timezone, currency, working schedule, theme, integrations, and local data controls (FR-012).",
+            )}
           </p>
         </div>
         <Link href="/data">
           <Button variant="outline">
             <Database className="h-4 w-4" />
-            Sao lưu & Nhập/Xuất JSON
+            {t("Sao lưu & Nhập/Xuất JSON", "Backup & JSON Sync")}
           </Button>
         </Link>
       </div>
@@ -398,10 +432,13 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Plug className="h-4 w-4 text-[#007AFF]" />
-            Tích hợp hệ thống — System Integrations (BR-015 / AC-032)
+            {t("Tích hợp hệ thống — System Integrations (BR-015 / AC-032)", "System Integrations (BR-015 / AC-032)")}
           </CardTitle>
           <CardDescription>
-            Hiển thị trung thực trạng thái tích hợp bên ngoài. Các kết nối Cloud/Billing/AI chỉ kích hoạt khi được cấu hình & xác minh ở Giai đoạn 2.
+            {t(
+              "Hiển thị trung thực trạng thái tích hợp bên ngoài. Các kết nối Cloud/Billing/AI chỉ kích hoạt khi được cấu hình & xác minh ở Giai đoạn 2.",
+              "Honest connectivity status — zero fake online indicators. Cloud, billing, and AI connectors activate only once verified.",
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -409,27 +446,42 @@ export default function SettingsPage() {
             {[
               {
                 name: "Supabase Cloud (PostgreSQL + RLS)",
-                desc: "Đồng bộ đa thiết bị, Google OAuth và sao lưu đám mây (19 bảng + Row Level Security).",
+                desc: t(
+                  "Đồng bộ đa thiết bị, Google OAuth và sao lưu đám mây (19 bảng + Row Level Security).",
+                  "Multi-device sync, Google OAuth, and cloud backup (19 tables with Row Level Security).",
+                ),
                 status: "NOT_CONNECTED",
               },
               {
                 name: "Polar.sh / Paddle (Global MoR Billing)",
-                desc: "Thanh toán gói Pro & Lifetime Deal toàn cầu (USD), tự động xử lý thuế VAT/Sales Tax.",
+                desc: t(
+                  "Thanh toán gói Pro & Lifetime Deal toàn cầu (USD), tự động xử lý thuế VAT/Sales Tax.",
+                  "Global USD checkout for Pro & Founding LTD plans with automatic VAT/Sales Tax handling.",
+                ),
                 status: "NOT_CONNECTED",
               },
               {
                 name: "Telegram Quick-Capture Bot",
-                desc: "Gửi ghi chú & thu chi nhanh từ điện thoại thẳng vào Universal Inbox.",
+                desc: t(
+                  "Gửi ghi chú & thu chi nhanh từ điện thoại thẳng vào Universal Inbox.",
+                  "Forward quick notes and expenses from mobile straight into your Universal Inbox.",
+                ),
                 status: "NOT_CONNECTED",
               },
               {
                 name: "BYOK AI & Remote MCP Server",
-                desc: "Kết nối OpenRouter/OpenAI/Claude/Gemini theo khóa riêng & nhận đề xuất từ ChatGPT/Cursor/Codex qua Approval Center.",
+                desc: t(
+                  "Kết nối OpenRouter/OpenAI/Claude/Gemini theo khóa riêng & nhận đề xuất từ ChatGPT/Cursor/Codex qua Approval Center.",
+                  "Bring your own OpenRouter/OpenAI/Claude/Gemini key & receive staged proposals from ChatGPT/Cursor/Codex via Approval Center.",
+                ),
                 status: "NOT_CONNECTED",
               },
               {
-                name: "Ngân hàng / MoMo / Binance",
-                desc: "Cấm kết nối tự động & cấm thực hiện giao dịch tài chính (BR-007 / Cấp 3). Hỗ trợ nhập thủ công & CSV.",
+                name: t("Ngân hàng / MoMo / Binance", "Banking / E-Wallets / Crypto"),
+                desc: t(
+                  "Cấm kết nối tự động & cấm thực hiện giao dịch tài chính (BR-007 / Cấp 3). Hỗ trợ nhập thủ công & CSV.",
+                  "Automated bank logins & autonomous financial transactions are permanently prohibited (Level 3). Manual & CSV import only.",
+                ),
                 status: "PROHIBITED",
               },
             ].map((item) => (
@@ -453,7 +505,9 @@ export default function SettingsPage() {
                         : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 text-[10px] shrink-0"
                     }
                   >
-                    {item.status === "PROHIBITED" ? "Cấm tự động" : "Chưa kết nối"}
+                    {item.status === "PROHIBITED"
+                      ? t("Cấm tự động", "Prohibited")
+                      : t("Chưa kết nối", "Not Connected")}
                   </Badge>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -463,7 +517,15 @@ export default function SettingsPage() {
             ))}
           </div>
           <p className="text-[11px] text-amber-800 dark:text-amber-300">
-            <strong>Ranh giới dữ liệu công ty (BR-014):</strong> Không kết nối hoặc nhập dữ liệu khách hàng, hợp đồng hay tài liệu mật công ty vào không gian cá nhân này.
+            {locale === "en" ? (
+              <>
+                <strong>Company Data Isolation (BR-014):</strong> Do not connect or import confidential employer client lists, contracts, or internal commercial terms into your personal workspace.
+              </>
+            ) : (
+              <>
+                <strong>Ranh giới dữ liệu công ty (BR-014):</strong> Không kết nối hoặc nhập dữ liệu khách hàng, hợp đồng hay tài liệu mật công ty vào không gian cá nhân này.
+              </>
+            )}
           </p>
         </CardContent>
       </Card>
@@ -473,16 +535,19 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="text-red-700 dark:text-red-400 flex items-center gap-2 text-base">
             <AlertTriangle className="h-4 w-4" />
-            Vùng thao tác nhạy cảm — Đặt lại toàn bộ dữ liệu cục bộ
+            {t("Vùng thao tác nhạy cảm — Đặt lại toàn bộ dữ liệu cục bộ", "Danger Zone — Reset All Local Data")}
           </CardTitle>
           <CardDescription>
-            Thao tác này xóa sạch toàn bộ công việc, tài chính, phê duyệt, đánh giá tuần và nhật ký cục bộ trong trình duyệt này. Hãy sao lưu JSON trước khi thực hiện.
+            {t(
+              "Thao tác này xóa sạch toàn bộ công việc, tài chính, phê duyệt, đánh giá tuần và nhật ký cục bộ trong trình duyệt này. Hãy sao lưu JSON trước khi thực hiện.",
+              "Permanently deletes all tasks, financial records, approvals, weekly reviews, and local audit logs in this browser. Export a JSON backup first.",
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Button variant="danger" onClick={() => setResetOpen(true)}>
             <RotateCcw className="h-4 w-4" />
-            Đặt lại toàn bộ dữ liệu (Cần xác nhận)
+            {t("Đặt lại toàn bộ dữ liệu (Cần xác nhận)", "Reset All Local Data (Confirmation Required)")}
           </Button>
         </CardContent>
       </Card>
@@ -493,16 +558,30 @@ export default function SettingsPage() {
           setResetOpen(false);
           setConfirmText("");
         }}
-        title="Xác nhận đặt lại toàn bộ dữ liệu cục bộ"
-        description="Hành động này không thể hoàn tác nếu bạn chưa xuất tệp sao lưu JSON."
+        title={t("Xác nhận đặt lại toàn bộ dữ liệu cục bộ", "Confirm Full Local Data Reset")}
+        description={t(
+          "Hành động này không thể hoàn tác nếu bạn chưa xuất tệp sao lưu JSON.",
+          "This action cannot be undone unless you have exported a JSON backup.",
+        )}
       >
         <div className="space-y-4">
           <AlertBanner tone="danger">
-            Toàn bộ dữ liệu cục bộ trong IndexedDB của trình duyệt này sẽ bị xóa vĩnh viễn và khởi tạo lại thành không gian trống sạch.
+            {t(
+              "Toàn bộ dữ liệu cục bộ trong IndexedDB của trình duyệt này sẽ bị xóa vĩnh viễn và khởi tạo lại thành không gian trống sạch.",
+              "All local IndexedDB records in this browser will be permanently erased and re-initialized as a clean workspace.",
+            )}
           </AlertBanner>
           <div>
             <Label htmlFor="reset-confirm">
-              Nhập chính xác chữ <strong>RESET</strong> để xác nhận:
+              {locale === "en" ? (
+                <>
+                  Type <strong>RESET</strong> exactly to confirm:
+                </>
+              ) : (
+                <>
+                  Nhập chính xác chữ <strong>RESET</strong> để xác nhận:
+                </>
+              )}
             </Label>
             <Input
               id="reset-confirm"
@@ -519,14 +598,14 @@ export default function SettingsPage() {
                 setConfirmText("");
               }}
             >
-              Hủy
+              {t("Hủy", "Cancel")}
             </Button>
             <Button
               variant="danger"
               disabled={confirmText.trim().toUpperCase() !== "RESET"}
               onClick={() => void handleResetAll()}
             >
-              Xóa & Đặt lại ngay
+              {t("Xóa & Đặt lại ngay", "Erase & Reset Now")}
             </Button>
           </div>
         </div>

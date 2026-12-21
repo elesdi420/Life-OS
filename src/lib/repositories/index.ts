@@ -1697,14 +1697,23 @@ export const WeeklyReviewRepository = {
     database: PersonalOSDatabase = db,
   ): Promise<WeeklyReview> {
     const parsed = weeklyReviewCreateSchema.parse(rawInput);
-    const [accounts, transactions, budgets, categories, debts] =
+    const [accounts, transactions, budgets, categories, debts, profile] =
       await Promise.all([
         database.accounts.toArray(),
         database.transactions.toArray(),
         database.budgets.toArray(),
         database.categories.toArray(),
         database.debts.toArray(),
+        database.user_profiles.toCollection().first(),
       ]);
+
+    const activeAccountCurrencies = accounts
+      .filter((a) => a.archived_at === null)
+      .map((a) => (a.currency || "VND").toUpperCase());
+    const preferredCurrency = (profile?.currency ?? "VND").toUpperCase();
+    const effectiveCurrency = activeAccountCurrencies.includes(preferredCurrency)
+      ? preferredCurrency
+      : activeAccountCurrencies[0];
 
     const periodFinance = calculateFinanceSummary({
       accounts,
@@ -1714,6 +1723,7 @@ export const WeeklyReviewRepository = {
       debts,
       periodStart: parsed.week_start,
       periodEnd: parsed.week_end,
+      currency: effectiveCurrency,
     });
 
     const existingForWeek = await database.weekly_reviews

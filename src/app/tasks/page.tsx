@@ -31,6 +31,9 @@ import type {
 } from "@/domain/entities/types";
 import {
   deriveQuadrant,
+  getModuleLabel,
+  getQuadrantText,
+  getStatusLabel,
   isTaskDueToday,
   isTaskOverdue,
   MODULE_META,
@@ -38,6 +41,7 @@ import {
   QUADRANT_META,
   STATUS_META,
 } from "@/domain/rules/taskRules";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import { DailyFocusRepository, TaskRepository } from "@/lib/repositories";
 import { useTasks, useUserProfile } from "@/hooks/usePersonalOS";
 import {
@@ -72,6 +76,8 @@ function TasksContent() {
   const profile = useUserProfile();
   const tasks = useTasks();
 
+  const locale = resolveAppLocale(profile?.locale);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
@@ -109,19 +115,19 @@ function TasksContent() {
 
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return tasks.filter((t) => {
-      if (showArchived ? t.archived_at === null : t.archived_at !== null) return false;
-      if (moduleFilter !== "ALL" && t.module !== moduleFilter) return false;
-      if (statusFilter !== "ALL" && t.status !== statusFilter) return false;
-      if (priorityFilter !== "ALL" && t.priority !== priorityFilter) return false;
-      if (quadrantFilter !== "ALL" && deriveQuadrant(t.importance, t.urgency) !== quadrantFilter) return false;
-      if (quickFilters.has("OVERDUE") && !isTaskOverdue(t, todayKey, timezone)) return false;
-      if (quickFilters.has("DUE_TODAY") && !isTaskDueToday(t, todayKey, timezone)) return false;
-      if (quickFilters.has("HIGH_PRIORITY") && t.priority !== "P0" && t.priority !== "P1") return false;
-      if (quickFilters.has("NEEDS_APPROVAL") && !t.requires_approval && t.status !== "APPROVAL_REQUIRED") return false;
-      if (quickFilters.has("IN_PROGRESS") && t.status !== "IN_PROGRESS") return false;
+    return tasks.filter((task) => {
+      if (showArchived ? task.archived_at === null : task.archived_at !== null) return false;
+      if (moduleFilter !== "ALL" && task.module !== moduleFilter) return false;
+      if (statusFilter !== "ALL" && task.status !== statusFilter) return false;
+      if (priorityFilter !== "ALL" && task.priority !== priorityFilter) return false;
+      if (quadrantFilter !== "ALL" && deriveQuadrant(task.importance, task.urgency) !== quadrantFilter) return false;
+      if (quickFilters.has("OVERDUE") && !isTaskOverdue(task, todayKey, timezone)) return false;
+      if (quickFilters.has("DUE_TODAY") && !isTaskDueToday(task, todayKey, timezone)) return false;
+      if (quickFilters.has("HIGH_PRIORITY") && task.priority !== "P0" && task.priority !== "P1") return false;
+      if (quickFilters.has("NEEDS_APPROVAL") && !task.requires_approval && task.status !== "APPROVAL_REQUIRED") return false;
+      if (quickFilters.has("IN_PROGRESS") && task.status !== "IN_PROGRESS") return false;
       if (q) {
-        const hay = `${t.display_id} ${t.title} ${t.description ?? ""} ${t.next_action ?? ""}`.toLowerCase();
+        const hay = `${task.display_id} ${task.title} ${task.description ?? ""} ${task.next_action ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -152,7 +158,7 @@ function TasksContent() {
     if (selectedIds.size === filteredTasks.length && filteredTasks.length > 0) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(filteredTasks.map((t) => t.id)));
+      setSelectedIds(new Set(filteredTasks.map((task) => task.id)));
     }
   };
 
@@ -169,9 +175,14 @@ function TasksContent() {
     }
     setSelectedIds(new Set());
     if (blocked > 0) {
-      toast.warning(`Đã chuyển ${ok} việc; ${blocked} việc bị chặn bởi BR-003/BR-004.`);
+      toast.warning(
+        t(
+          `Đã chuyển ${ok} việc; ${blocked} việc bị chặn bởi BR-003/BR-004.`,
+          `Updated ${ok} task(s); ${blocked} blocked by BR-003/BR-004.`,
+        ),
+      );
     } else {
-      toast.success(`Đã cập nhật trạng thái cho ${ok} công việc.`);
+      toast.success(t(`Đã cập nhật trạng thái cho ${ok} công việc.`, `Updated status for ${ok} task(s).`));
     }
   };
 
@@ -181,7 +192,7 @@ function TasksContent() {
       await TaskRepository.archive(id);
     }
     setSelectedIds(new Set());
-    toast.success(`Đã lưu trữ ${count} công việc.`);
+    toast.success(t(`Đã lưu trữ ${count} công việc.`, `Archived ${count} task(s).`));
   };
 
   const handleInlineCreate = async (e: React.FormEvent) => {
@@ -195,27 +206,32 @@ function TasksContent() {
         priority: defaultPriority,
       });
       setInlineTitle("");
-      toast.success(`Đã tạo nhanh ${created.display_id}: ${created.title}`);
+      toast.success(t(`Đã tạo nhanh ${created.display_id}: ${created.title}`, `Quick-created ${created.display_id}: ${created.title}`));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể tạo nhanh.");
+      toast.error(err instanceof Error ? err.message : t("Không thể tạo nhanh.", "Could not quick-create task."));
     }
   };
 
   const handleStatusChange = async (task: Task, nextStatus: TaskStatus) => {
     try {
       await TaskRepository.updateStatus(task.id, nextStatus);
-      toast.success(`Đã chuyển ${task.display_id} → ${STATUS_META[nextStatus].label}`);
+      toast.success(
+        t(
+          `Đã chuyển ${task.display_id} → ${getStatusLabel(nextStatus, locale)}`,
+          `Moved ${task.display_id} → ${getStatusLabel(nextStatus, locale)}`,
+        ),
+      );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể đổi trạng thái.");
+      toast.error(err instanceof Error ? err.message : t("Không thể đổi trạng thái.", "Could not change status."));
     }
   };
 
   const handleAddFocus = async (task: Task) => {
     try {
       await DailyFocusRepository.addFocusTask(todayKey, task.id, true);
-      toast.success(`Đã đưa ${task.display_id} vào Trọng tâm hôm nay.`);
+      toast.success(t(`Đã đưa ${task.display_id} vào Trọng tâm hôm nay.`, `Added ${task.display_id} to Daily Focus.`));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể thêm vào Trọng tâm.");
+      toast.error(err instanceof Error ? err.message : t("Không thể thêm vào Trọng tâm.", "Could not add to focus."));
     }
   };
 
@@ -226,7 +242,7 @@ function TasksContent() {
         header: () => (
           <input
             type="checkbox"
-            aria-label="Chọn tất cả công việc"
+            aria-label={t("Chọn tất cả công việc", "Select all tasks")}
             checked={filteredTasks.length > 0 && selectedIds.size === filteredTasks.length}
             onChange={toggleSelectAll}
             className="h-3.5 w-3.5 rounded accent-[#007AFF] cursor-pointer"
@@ -235,7 +251,7 @@ function TasksContent() {
         cell: (info) => (
           <input
             type="checkbox"
-            aria-label={`Chọn ${info.row.original.display_id}`}
+            aria-label={t(`Chọn ${info.row.original.display_id}`, `Select ${info.row.original.display_id}`)}
             checked={selectedIds.has(info.row.original.id)}
             onChange={() => toggleSelect(info.row.original.id)}
             className="h-3.5 w-3.5 rounded accent-[#007AFF] cursor-pointer"
@@ -243,37 +259,37 @@ function TasksContent() {
         ),
       }),
       columnHelper.accessor("display_id", {
-        header: "Mã việc",
+        header: t("Mã việc", "Issue Key"),
         cell: (info) => {
-          const t = info.row.original;
+          const item = info.row.original;
           return (
             <div className="flex items-center gap-1.5">
-              <IssueKeyBadge displayId={t.display_id} onClick={() => setInspectTaskId(t.id)} />
-              {t.is_demo && <DemoBadge />}
+              <IssueKeyBadge displayId={item.display_id} onClick={() => setInspectTaskId(item.id)} />
+              {item.is_demo && <DemoBadge />}
             </div>
           );
         },
       }),
       columnHelper.accessor("title", {
-        header: "Công việc (Issue)",
+        header: t("Công việc (Issue)", "Task (Issue)"),
         cell: (info) => {
-          const t = info.row.original;
+          const item = info.row.original;
           return (
             <div className="min-w-[200px] max-w-md">
               <button
                 type="button"
-                onClick={() => setInspectTaskId(t.id)}
+                onClick={() => setInspectTaskId(item.id)}
                 className="text-left text-[13.5px] font-semibold text-slate-900 hover:text-[#007AFF] dark:text-slate-100 dark:hover:text-[#66B2FF] cursor-pointer"
               >
-                {t.title}
+                {item.title}
               </button>
-              {t.next_action && (
-                <p className="mt-0.5 text-xs text-slate-500 line-clamp-1">→ {t.next_action}</p>
+              {item.next_action && (
+                <p className="mt-0.5 text-xs text-slate-500 line-clamp-1">→ {item.next_action}</p>
               )}
-              {t.requires_approval && (
+              {item.requires_approval && (
                 <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#FF3B30] dark:text-[#FF453A]">
                   <ShieldAlert className="h-3 w-3" />
-                  Cần phê duyệt
+                  {t("Cần phê duyệt", "Approval Required")}
                 </span>
               )}
             </div>
@@ -281,15 +297,15 @@ function TasksContent() {
         },
       }),
       columnHelper.accessor("module", {
-        header: "Phân hệ",
+        header: t("Phân hệ", "Module"),
         cell: (info) => (
           <Badge className={MODULE_META[info.getValue()].colorClass}>
-            {MODULE_META[info.getValue()].label}
+            {getModuleLabel(info.getValue(), locale)}
           </Badge>
         ),
       }),
       columnHelper.accessor("priority", {
-        header: "Ưu tiên",
+        header: t("Ưu tiên", "Priority"),
         cell: (info) => (
           <span className="inline-flex items-center gap-1 text-xs font-semibold">
             <PriorityIcon priority={info.getValue()} />
@@ -306,19 +322,19 @@ function TasksContent() {
         },
       }),
       columnHelper.accessor("status", {
-        header: "Trạng thái",
+        header: t("Trạng thái", "Status"),
         cell: (info) => {
-          const t = info.row.original;
+          const item = info.row.original;
           return (
             <Select
-              aria-label={`Trạng thái của ${t.display_id}`}
-              value={t.status}
-              onChange={(e) => void handleStatusChange(t, e.target.value as TaskStatus)}
+              aria-label={t(`Trạng thái của ${item.display_id}`, `Status of ${item.display_id}`)}
+              value={item.status}
+              onChange={(e) => void handleStatusChange(item, e.target.value as TaskStatus)}
               className="h-8 w-36 text-xs"
             >
               {(Object.keys(STATUS_META) as TaskStatus[]).map((st) => (
                 <option key={st} value={st}>
-                  {STATUS_META[st].label}
+                  {getStatusLabel(st, locale)}
                 </option>
               ))}
             </Select>
@@ -326,10 +342,10 @@ function TasksContent() {
         },
       }),
       columnHelper.accessor("due_at", {
-        header: "Hạn chót",
+        header: t("Hạn chót", "Due Date"),
         cell: (info) => {
-          const t = info.row.original;
-          const overdue = isTaskOverdue(t, todayKey, timezone);
+          const item = info.row.original;
+          const overdue = isTaskOverdue(item, todayKey, timezone);
           return (
             <span
               className={`text-xs tabular-nums ${
@@ -338,26 +354,26 @@ function TasksContent() {
                   : "text-slate-600 dark:text-slate-400"
               }`}
             >
-              {formatDateDisplay(t.due_at, { timezone, dateFormat })}
+              {formatDateDisplay(item.due_at, { timezone, dateFormat, locale: profile?.locale })}
             </span>
           );
         },
       }),
       columnHelper.display({
         id: "actions",
-        header: "Thao tác",
+        header: t("Thao tác", "Actions"),
         cell: (info) => {
-          const t = info.row.original;
+          const item = info.row.original;
           return (
             <div className="flex items-center gap-0.5">
-              {!showArchived && t.status !== "DONE" && t.status !== "CANCELLED" && (
+              {!showArchived && item.status !== "DONE" && item.status !== "CANCELLED" && (
                 <Button
                   size="icon"
                   variant="ghost"
                   className="h-7.5 w-7.5"
-                  title="Đưa vào Trọng tâm hôm nay"
-                  aria-label={`Đưa ${t.display_id} vào Trọng tâm hôm nay`}
-                  onClick={() => void handleAddFocus(t)}
+                  title={t("Đưa vào Trọng tâm hôm nay", "Add to Daily Focus")}
+                  aria-label={t(`Đưa ${item.display_id} vào Trọng tâm hôm nay`, `Add ${item.display_id} to Daily Focus`)}
+                  onClick={() => void handleAddFocus(item)}
                 >
                   <Target className="h-3.5 w-3.5 text-[#007AFF]" />
                 </Button>
@@ -366,10 +382,10 @@ function TasksContent() {
                 size="icon"
                 variant="ghost"
                 className="h-7.5 w-7.5"
-                title="Chỉnh sửa đầy đủ"
-                aria-label={`Chỉnh sửa ${t.display_id}`}
+                title={t("Chỉnh sửa đầy đủ", "Full Edit")}
+                aria-label={t(`Chỉnh sửa ${item.display_id}`, `Edit ${item.display_id}`)}
                 onClick={() => {
-                  setEditingTask(t);
+                  setEditingTask(item);
                   setModalOpen(true);
                 }}
               >
@@ -380,11 +396,11 @@ function TasksContent() {
                   size="icon"
                   variant="ghost"
                   className="h-7.5 w-7.5"
-                  title="Khôi phục"
-                  aria-label={`Khôi phục ${t.display_id}`}
+                  title={t("Khôi phục", "Restore")}
+                  aria-label={t(`Khôi phục ${item.display_id}`, `Restore ${item.display_id}`)}
                   onClick={async () => {
-                    await TaskRepository.restore(t.id);
-                    toast.success(`Đã khôi phục ${t.display_id}.`);
+                    await TaskRepository.restore(item.id);
+                    toast.success(t(`Đã khôi phục ${item.display_id}.`, `Restored ${item.display_id}.`));
                   }}
                 >
                   <RotateCcw className="h-3.5 w-3.5 text-[#34C759]" />
@@ -394,11 +410,11 @@ function TasksContent() {
                   size="icon"
                   variant="ghost"
                   className="h-7.5 w-7.5"
-                  title="Lưu trữ (Xóa mềm)"
-                  aria-label={`Lưu trữ ${t.display_id}`}
+                  title={t("Lưu trữ (Xóa mềm)", "Archive (Soft Delete)")}
+                  aria-label={t(`Lưu trữ ${item.display_id}`, `Archive ${item.display_id}`)}
                   onClick={async () => {
-                    await TaskRepository.archive(t.id);
-                    toast.success(`Đã lưu trữ ${t.display_id}.`);
+                    await TaskRepository.archive(item.id);
+                    toast.success(t(`Đã lưu trữ ${item.display_id}.`, `Archived ${item.display_id}.`));
                   }}
                 >
                   <Archive className="h-3.5 w-3.5 text-slate-500" />
@@ -410,7 +426,7 @@ function TasksContent() {
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showArchived, todayKey, timezone, dateFormat, selectedIds, filteredTasks.length],
+    [showArchived, todayKey, timezone, dateFormat, selectedIds, filteredTasks.length, locale, profile?.locale],
   );
 
   const table = useReactTable({
@@ -423,11 +439,11 @@ function TasksContent() {
   });
 
   const QUICK_FILTER_PILLS: Array<{ key: QuickFilterKey; label: string }> = [
-    { key: "OVERDUE", label: "Quá hạn" },
-    { key: "DUE_TODAY", label: "Đến hạn hôm nay" },
-    { key: "HIGH_PRIORITY", label: "Ưu tiên P0 / P1" },
-    { key: "IN_PROGRESS", label: "Đang thực hiện" },
-    { key: "NEEDS_APPROVAL", label: "Cần phê duyệt" },
+    { key: "OVERDUE", label: t("Quá hạn", "Overdue") },
+    { key: "DUE_TODAY", label: t("Đến hạn hôm nay", "Due Today") },
+    { key: "HIGH_PRIORITY", label: t("Ưu tiên P0 / P1", "Priority P0 / P1") },
+    { key: "IN_PROGRESS", label: t("Đang thực hiện", "In Progress") },
+    { key: "NEEDS_APPROVAL", label: t("Cần phê duyệt", "Needs Approval") },
   ];
 
   return (
@@ -435,10 +451,18 @@ function TasksContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-50">
-            Sổ Công việc — Master Task Registry
+            {t("Sổ Công việc — Master Task Registry", "Master Task Registry")}
           </h1>
           <p className="mt-0.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Nhấn mã hoặc tiêu đề để mở <strong>Jira Issue Inspector</strong> • Chọn nhiều dòng để thao tác hàng loạt • Nhấn <kbd className="font-mono">C</kbd> tạo nhanh.
+            {locale === "en" ? (
+              <>
+                Click an issue key or title to open <strong>Jira Issue Inspector</strong> • Select multiple rows for bulk actions • Press <kbd className="font-mono">C</kbd> to quick-create.
+              </>
+            ) : (
+              <>
+                Nhấn mã hoặc tiêu đề để mở <strong>Jira Issue Inspector</strong> • Chọn nhiều dòng để thao tác hàng loạt • Nhấn <kbd className="font-mono">C</kbd> tạo nhanh.
+              </>
+            )}
           </p>
         </div>
         <Button
@@ -448,7 +472,7 @@ function TasksContent() {
           }}
         >
           <Plus className="h-4 w-4" />
-          Tạo công việc mới
+          {t("Tạo công việc mới", "New Task")}
         </Button>
       </div>
 
@@ -461,36 +485,39 @@ function TasksContent() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm mã việc (FIN-...), tiêu đề, bước tiếp theo..."
+                placeholder={t(
+                  "Tìm mã việc (FIN-...), tiêu đề, bước tiếp theo...",
+                  "Search issue key (FIN-...), title, next action...",
+                )}
                 className="pl-9"
               />
             </div>
 
-            <Select aria-label="Lọc theo phân hệ" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)}>
-              <option value="ALL">Tất cả phân hệ</option>
+            <Select aria-label={t("Lọc theo phân hệ", "Filter by module")} value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)}>
+              <option value="ALL">{t("Tất cả phân hệ", "All modules")}</option>
               {(Object.keys(MODULE_META) as TaskModule[]).map((m) => (
-                <option key={m} value={m}>{MODULE_META[m].label}</option>
+                <option key={m} value={m}>{getModuleLabel(m, locale)}</option>
               ))}
             </Select>
 
-            <Select aria-label="Lọc theo trạng thái" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="ALL">Tất cả trạng thái</option>
+            <Select aria-label={t("Lọc theo trạng thái", "Filter by status")} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="ALL">{t("Tất cả trạng thái", "All statuses")}</option>
               {(Object.keys(STATUS_META) as TaskStatus[]).map((s) => (
-                <option key={s} value={s}>{STATUS_META[s].label}</option>
+                <option key={s} value={s}>{getStatusLabel(s, locale)}</option>
               ))}
             </Select>
 
-            <Select aria-label="Lọc theo ưu tiên" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
-              <option value="ALL">Tất cả ưu tiên</option>
+            <Select aria-label={t("Lọc theo ưu tiên", "Filter by priority")} value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
+              <option value="ALL">{t("Tất cả ưu tiên", "All priorities")}</option>
               {(Object.keys(PRIORITY_META) as TaskPriority[]).map((p) => (
                 <option key={p} value={p}>{p}</option>
               ))}
             </Select>
 
-            <Select aria-label="Lọc theo góc phần tư Eisenhower" value={quadrantFilter} onChange={(e) => setQuadrantFilter(e.target.value)}>
-              <option value="ALL">Mọi góc phần tư</option>
+            <Select aria-label={t("Lọc theo góc phần tư Eisenhower", "Filter by Eisenhower quadrant")} value={quadrantFilter} onChange={(e) => setQuadrantFilter(e.target.value)}>
+              <option value="ALL">{t("Mọi góc phần tư", "All quadrants")}</option>
               {(["Q1", "Q2", "Q3", "Q4"] as EisenhowerQuadrant[]).map((q) => (
-                <option key={q} value={q}>{q} — {QUADRANT_META[q].actionLabel}</option>
+                <option key={q} value={q}>{q} — {getQuadrantText(q, locale).actionLabel}</option>
               ))}
             </Select>
           </div>
@@ -499,7 +526,7 @@ function TasksContent() {
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-                Lọc nhanh:
+                {t("Lọc nhanh:", "Quick filters:")}
               </span>
               {QUICK_FILTER_PILLS.map((pill) => {
                 const active = quickFilters.has(pill.key);
@@ -517,14 +544,14 @@ function TasksContent() {
               {quickFilters.size > 0 && (
                 <Button size="sm" variant="ghost" onClick={() => setQuickFilters(new Set())}>
                   <X className="h-3 w-3" />
-                  Bỏ lọc nhanh
+                  {t("Bỏ lọc nhanh", "Clear filters")}
                 </Button>
               )}
             </div>
 
             <div className="flex items-center gap-3 text-xs text-slate-500">
               <span className="tabular-nums">
-                <strong>{filteredTasks.length}</strong> công việc
+                <strong>{filteredTasks.length}</strong> {t("công việc", "tasks")}
               </span>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -536,7 +563,7 @@ function TasksContent() {
                   }}
                   className="h-3.5 w-3.5 rounded accent-[#007AFF]"
                 />
-                <span>Xem đã lưu trữ (BR-012)</span>
+                <span>{t("Xem đã lưu trữ (BR-012)", "Show archived (BR-012)")}</span>
               </label>
             </div>
           </div>
@@ -547,21 +574,21 @@ function TasksContent() {
       {selectedIds.size > 0 && (
         <div className="tahoe-glass-strong flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs">
           <span className="font-semibold text-[#007AFF] dark:text-[#66B2FF]">
-            Đã chọn {selectedIds.size} công việc
+            {t(`Đã chọn ${selectedIds.size} công việc`, `${selectedIds.size} task(s) selected`)}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             <Button size="sm" variant="outline" onClick={() => void handleBulkStatus("IN_PROGRESS")}>
-              Chuyển Đang làm
+              {t("Chuyển Đang làm", "Set In Progress")}
             </Button>
             <Button size="sm" variant="outline" onClick={() => void handleBulkStatus("WAITING")}>
-              Chuyển Đang chờ
+              {t("Chuyển Đang chờ", "Set Waiting")}
             </Button>
             <Button size="sm" variant="outline" onClick={() => void handleBulkArchive()}>
               <Archive className="h-3.5 w-3.5" />
-              Lưu trữ hàng loạt
+              {t("Lưu trữ hàng loạt", "Bulk Archive")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
-              Bỏ chọn
+              {t("Bỏ chọn", "Deselect")}
             </Button>
           </div>
         </div>
@@ -573,8 +600,15 @@ function TasksContent() {
           {filteredTasks.length === 0 ? (
             <div className="p-6">
               <EmptyState
-                title={showArchived ? "Không có công việc nào đã lưu trữ" : "Không tìm thấy công việc phù hợp"}
-                description="Thử thay đổi bộ lọc hoặc nhập nhanh công việc bên dưới."
+                title={
+                  showArchived
+                    ? t("Không có công việc nào đã lưu trữ", "No archived tasks")
+                    : t("Không tìm thấy công việc phù hợp", "No matching tasks")
+                }
+                description={t(
+                  "Thử thay đổi bộ lọc hoặc nhập nhanh công việc bên dưới.",
+                  "Try adjusting your filters or quick-create a task below.",
+                )}
                 action={
                   !showArchived && (
                     <Button
@@ -585,7 +619,7 @@ function TasksContent() {
                       }}
                     >
                       <Plus className="h-4 w-4" />
-                      Tạo công việc mới
+                      {t("Tạo công việc mới", "New Task")}
                     </Button>
                   )
                 }
@@ -651,23 +685,26 @@ function TasksContent() {
               <Input
                 value={inlineTitle}
                 onChange={(e) => setInlineTitle(e.target.value)}
-                placeholder="Tạo nhanh kiểu Jira: nhập tiêu đề công việc rồi nhấn Enter..."
+                placeholder={t(
+                  "Tạo nhanh kiểu Jira: nhập tiêu đề công việc rồi nhấn Enter...",
+                  "Jira-style quick create: enter task title and press Enter...",
+                )}
                 className="flex-1 min-w-[200px] h-8 text-xs"
               />
               {moduleFilter === "ALL" && (
                 <Select
-                  aria-label="Phân hệ tạo nhanh"
+                  aria-label={t("Phân hệ tạo nhanh", "Quick-create module")}
                   value={effectiveInlineModule}
                   onChange={(e) => setInlineModuleOverride(e.target.value as TaskModule)}
                   className="w-36 h-8 text-xs"
                 >
                   {(Object.keys(MODULE_META) as TaskModule[]).map((m) => (
-                    <option key={m} value={m}>{MODULE_META[m].label}</option>
+                    <option key={m} value={m}>{getModuleLabel(m, locale)}</option>
                   ))}
                 </Select>
               )}
               <Button type="submit" size="sm" variant="secondary" disabled={inlineTitle.trim().length < 2}>
-                Thêm nhanh
+                {t("Thêm nhanh", "Quick Add")}
               </Button>
             </form>
           )}
@@ -698,7 +735,7 @@ function TasksContent() {
 
 export default function TasksPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Đang tải Sổ công việc...</div>}>
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading tasks...</div>}>
       <TasksContent />
     </Suspense>
   );

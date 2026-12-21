@@ -99,16 +99,25 @@ export default function PricingPlansPage() {
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
             <p className="text-3xl font-bold tabular-nums">
-              $9 <span className="text-sm font-normal text-slate-500">/ mo • $79 LTD</span>
+              $12 <span className="text-sm font-normal text-slate-500">/ mo • $99/yr • $89 LTD (BYOK)</span>
             </p>
             <ul className="space-y-2 text-slate-600 dark:text-slate-300">
               <li className="flex items-center gap-2"><Cloud className="h-4 w-4 text-[#007AFF]" /> Supabase PostgreSQL + Row Level Security (19 tables)</li>
-              <li className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#007AFF]" /> Google OAuth + Automated Cloud Backups</li>
-              <li className="flex items-center gap-2"><Lock className="h-4 w-4 text-[#007AFF]" /> Global MoR Billing (`plans` & `subscriptions` RLS ready)</li>
+              <li className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#007AFF]" /> Google OAuth + Automated Cloud Backups + BYOK AI & Remote MCP</li>
+              <li className="flex items-center gap-2"><Lock className="h-4 w-4 text-[#007AFF]" /> Global MoR Billing (`plans` & `subscriptions` via Polar.sh / Paddle)</li>
             </ul>
             <Button variant="outline" className="w-full" disabled>
               {tr(locale, "Chờ cấu hình Polar.sh / Paddle ở Giai đoạn 2", "Requires Phase 2 Cloud + Polar.sh / Paddle Setup")}
             </Button>
+            <div className="flex items-center justify-center gap-4 pt-1 text-[11px] text-slate-500">
+              <Link href="/privacy" className="hover:text-[#007AFF] hover:underline">
+                {tr(locale, "Chính sách bảo mật", "Privacy Policy")}
+              </Link>
+              <span>•</span>
+              <Link href="/terms" className="hover:text-[#007AFF] hover:underline">
+                {tr(locale, "Điều khoản sử dụng", "Terms of Service")}
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </div>

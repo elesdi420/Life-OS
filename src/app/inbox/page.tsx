@@ -19,7 +19,8 @@ import type {
   TaskModule,
   TaskPriority,
 } from "@/domain/entities/types";
-import { MODULE_META, PRIORITY_META } from "@/domain/rules/taskRules";
+import { getModuleLabel, MODULE_META, PRIORITY_META } from "@/domain/rules/taskRules";
+import { resolveAppLocale, tr } from "@/lib/i18n";
 import { InboxRepository } from "@/lib/repositories";
 import {
   useInboxItems,
@@ -44,27 +45,27 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 
-const SOURCE_LABELS: Record<InboxSourceType, string> = {
-  MANUAL: "Nhập thủ công",
-  NOTE: "Ghi chú nhanh",
-  IDEA: "Ý tưởng",
-  FOLLOW_UP: "Yêu cầu theo dõi",
-  CHATGPT_HANDOFF: "Bàn giao ChatGPT",
-  DOT_HANDOFF: "Bàn giao DOT",
-  CODEX_HANDOFF: "Bàn giao Codex",
-  EXTERNAL_REF: "Tham chiếu ngoài",
+const SOURCE_LABELS: Record<InboxSourceType, { vi: string; en: string }> = {
+  MANUAL: { vi: "Nhập thủ công", en: "Manual Entry" },
+  NOTE: { vi: "Ghi chú nhanh", en: "Quick Note" },
+  IDEA: { vi: "Ý tưởng", en: "Idea" },
+  FOLLOW_UP: { vi: "Yêu cầu theo dõi", en: "Follow-up" },
+  CHATGPT_HANDOFF: { vi: "Bàn giao ChatGPT", en: "ChatGPT Handoff" },
+  DOT_HANDOFF: { vi: "Bàn giao DOT", en: "DOT Handoff" },
+  CODEX_HANDOFF: { vi: "Bàn giao Codex", en: "Codex Handoff" },
+  EXTERNAL_REF: { vi: "Tham chiếu ngoài", en: "External Reference" },
 };
 
 const INBOX_STATUS_LABELS: Record<
   InboxItem["status"],
-  { label: string; color: string }
+  { vi: string; en: string; color: string }
 > = {
-  UNPROCESSED: { label: "Chưa xử lý", color: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200" },
-  CONVERTED: { label: "Đã chuyển thành công việc", color: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" },
-  LINKED: { label: "Đã liên kết công việc", color: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200" },
-  NEEDS_CLARIFICATION: { label: "Cần làm rõ", color: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200" },
-  DUPLICATE: { label: "Trùng lặp", color: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200" },
-  ARCHIVED: { label: "Đã lưu trữ", color: "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
+  UNPROCESSED: { vi: "Chưa xử lý", en: "Unprocessed", color: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200" },
+  CONVERTED: { vi: "Đã chuyển thành công việc", en: "Converted to Task", color: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" },
+  LINKED: { vi: "Đã liên kết công việc", en: "Linked to Task", color: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200" },
+  NEEDS_CLARIFICATION: { vi: "Cần làm rõ", en: "Needs Clarification", color: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200" },
+  DUPLICATE: { vi: "Trùng lặp", en: "Duplicate", color: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200" },
+  ARCHIVED: { vi: "Đã lưu trữ", en: "Archived", color: "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
 };
 
 export default function InboxPage() {
@@ -72,6 +73,8 @@ export default function InboxPage() {
   const inboxItems = useInboxItems();
   const tasks = useTasks();
 
+  const locale = resolveAppLocale(profile?.locale);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
 
@@ -96,7 +99,7 @@ export default function InboxPage() {
   }, [inboxItems, statusFilter]);
 
   const activeTasks = useMemo(
-    () => tasks.filter((t) => t.archived_at === null),
+    () => tasks.filter((task) => task.archived_at === null),
     [tasks],
   );
 
@@ -113,9 +116,9 @@ export default function InboxPage() {
       setTitle("");
       setContent("");
       setSourceReference("");
-      toast.success("Đã ghi nhận vào Universal Inbox.");
+      toast.success(t("Đã ghi nhận vào Universal Inbox.", "Captured into Universal Inbox."));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể thêm vào Inbox.");
+      toast.error(err instanceof Error ? err.message : t("Không thể thêm vào Inbox.", "Could not capture item."));
     }
   };
 
@@ -142,10 +145,10 @@ export default function InboxPage() {
         due_at: convertDueAt || null,
         allowDuplicate,
       });
-      toast.success(`Đã chuyển thành công việc ${task.display_id}.`);
+      toast.success(t(`Đã chuyển thành công việc ${task.display_id}.`, `Converted to task ${task.display_id}.`));
       setActiveItem(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể chuyển đổi.");
+      toast.error(err instanceof Error ? err.message : t("Không thể chuyển đổi.", "Could not convert item."));
     }
   };
 
@@ -153,10 +156,10 @@ export default function InboxPage() {
     if (!activeItem || !linkTaskId) return;
     try {
       await InboxRepository.linkToTask(activeItem.id, linkTaskId);
-      toast.success("Đã liên kết mục Inbox với công việc có sẵn.");
+      toast.success(t("Đã liên kết mục Inbox với công việc có sẵn.", "Linked inbox item to existing task."));
       setActiveItem(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể liên kết.");
+      toast.error(err instanceof Error ? err.message : t("Không thể liên kết.", "Could not link item."));
     }
   };
 
@@ -164,33 +167,39 @@ export default function InboxPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Hộp thư đến — Universal Inbox
+          {t("Hộp thư đến — Universal Inbox", "Universal Inbox")}
         </h1>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          Thu thập nhanh ghi chú, ý tưởng, yêu cầu theo dõi và thông tin bàn giao • Tự động đối chiếu trùng lặp trước khi chuyển thành công việc (FR-006).
+          {t(
+            "Thu thập nhanh ghi chú, ý tưởng, yêu cầu theo dõi và thông tin bàn giao • Tự động đối chiếu trùng lặp trước khi chuyển thành công việc (FR-006).",
+            "Quickly capture notes, ideas, follow-ups, and AI handoffs • Automatic duplicate check before converting into tasks (FR-006).",
+          )}
         </p>
       </div>
 
       {/* Quick Capture Form */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Thu thập nhanh vào Inbox</CardTitle>
+          <CardTitle className="text-sm">{t("Thu thập nhanh vào Inbox", "Quick Capture to Inbox")}</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleCapture} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <Label htmlFor="inbox-title">Tiêu đề / Đầu mục *</Label>
+                <Label htmlFor="inbox-title">{t("Tiêu đề / Đầu mục *", "Title / Item *")}</Label>
                 <Input
                   id="inbox-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Nhập nhanh ghi chú, việc cần nhớ hoặc ý tưởng..."
+                  placeholder={t(
+                    "Nhập nhanh ghi chú, việc cần nhớ hoặc ý tưởng...",
+                    "Type a quick note, reminder, or idea...",
+                  )}
                   required
                 />
               </div>
               <div>
-                <Label htmlFor="inbox-source-type">Loại nguồn</Label>
+                <Label htmlFor="inbox-source-type">{t("Loại nguồn", "Source Type")}</Label>
                 <Select
                   id="inbox-source-type"
                   value={sourceType}
@@ -200,7 +209,7 @@ export default function InboxPage() {
                 >
                   {(Object.keys(SOURCE_LABELS) as InboxSourceType[]).map((st) => (
                     <option key={st} value={st}>
-                      {SOURCE_LABELS[st]}
+                      {t(SOURCE_LABELS[st].vi, SOURCE_LABELS[st].en)}
                     </option>
                   ))}
                 </Select>
@@ -209,28 +218,31 @@ export default function InboxPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <Label htmlFor="inbox-content">Nội dung chi tiết</Label>
+                <Label htmlFor="inbox-content">{t("Nội dung chi tiết", "Details")}</Label>
                 <Textarea
                   id="inbox-content"
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
-                  placeholder="Ngữ cảnh, ghi chú bổ sung (tránh thông tin mật của công ty)..."
+                  placeholder={t(
+                    "Ngữ cảnh, ghi chú bổ sung (tránh thông tin mật của công ty)...",
+                    "Context or extra notes (avoid confidential employer data)...",
+                  )}
                   className="min-h-[60px]"
                 />
               </div>
               <div className="flex flex-col justify-between gap-2">
                 <div>
-                  <Label htmlFor="inbox-source-ref">Mã / Nguồn tham chiếu</Label>
+                  <Label htmlFor="inbox-source-ref">{t("Mã / Nguồn tham chiếu", "Source Reference")}</Label>
                   <Input
                     id="inbox-source-ref"
                     value={sourceReference}
                     onChange={(e) => setSourceReference(e.target.value)}
-                    placeholder="VD: DOT #12, Drive..."
+                    placeholder={t("VD: DOT #12, Drive...", "e.g. ChatGPT #12, Drive...")}
                   />
                 </div>
                 <Button type="submit" className="w-full">
                   <Plus className="h-4 w-4" />
-                  Lưu vào Inbox
+                  {t("Lưu vào Inbox", "Capture to Inbox")}
                 </Button>
               </div>
             </div>
@@ -241,13 +253,13 @@ export default function InboxPage() {
       {/* Filter & List */}
       <div className="tahoe-segmented inline-flex flex-wrap gap-1 rounded-2xl sm:rounded-full p-1">
         {[
-          { key: "UNPROCESSED", label: "Chưa xử lý" },
-          { key: "NEEDS_CLARIFICATION", label: "Cần làm rõ" },
-          { key: "CONVERTED", label: "Đã chuyển việc" },
-          { key: "LINKED", label: "Đã liên kết" },
-          { key: "DUPLICATE", label: "Trùng lặp" },
-          { key: "ARCHIVED", label: "Đã lưu trữ" },
-          { key: "ALL", label: "Tất cả" },
+          { key: "UNPROCESSED", label: t("Chưa xử lý", "Unprocessed") },
+          { key: "NEEDS_CLARIFICATION", label: t("Cần làm rõ", "Needs Clarification") },
+          { key: "CONVERTED", label: t("Đã chuyển việc", "Converted") },
+          { key: "LINKED", label: t("Đã liên kết", "Linked") },
+          { key: "DUPLICATE", label: t("Trùng lặp", "Duplicate") },
+          { key: "ARCHIVED", label: t("Đã lưu trữ", "Archived") },
+          { key: "ALL", label: t("Tất cả", "All") },
         ].map((tab) => (
           <button
             key={tab.key}
@@ -267,14 +279,17 @@ export default function InboxPage() {
       {filteredItems.length === 0 ? (
         <EmptyState
           icon={<Inbox className="h-5 w-5" />}
-          title="Không có mục nào trong bộ lọc này"
-          description="Mọi đầu mục mới thu thập sẽ xuất hiện tại đây để bạn phân loại và xử lý gọn gàng."
+          title={t("Không có mục nào trong bộ lọc này", "No items in this view")}
+          description={t(
+            "Mọi đầu mục mới thu thập sẽ xuất hiện tại đây để bạn phân loại và xử lý gọn gàng.",
+            "Captured items appear here so you can triage, link, or convert them cleanly.",
+          )}
         />
       ) : (
         <div className="space-y-2.5">
           {filteredItems.map((item) => {
             const linkedTask = item.linked_task_id
-              ? tasks.find((t) => t.id === item.linked_task_id)
+              ? tasks.find((task) => task.id === item.linked_task_id)
               : null;
             return (
               <Card key={item.id}>
@@ -282,16 +297,17 @@ export default function InboxPage() {
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge className={INBOX_STATUS_LABELS[item.status].color}>
-                        {INBOX_STATUS_LABELS[item.status].label}
+                        {t(INBOX_STATUS_LABELS[item.status].vi, INBOX_STATUS_LABELS[item.status].en)}
                       </Badge>
                       <Badge className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {SOURCE_LABELS[item.source_type]}
+                        {t(SOURCE_LABELS[item.source_type].vi, SOURCE_LABELS[item.source_type].en)}
                       </Badge>
                       {item.is_demo && <DemoBadge />}
                       <span className="text-[11px] text-slate-400 tabular-nums">
                         {formatDateTimeDisplay(item.received_at, {
                           timezone,
                           dateFormat,
+                          locale: profile?.locale,
                         })}
                       </span>
                     </div>
@@ -305,12 +321,12 @@ export default function InboxPage() {
                     )}
                     {item.source_reference && (
                       <p className="text-[11px] text-slate-500">
-                        Nguồn: <span className="font-mono">{item.source_reference}</span>
+                        {t("Nguồn:", "Source:")} <span className="font-mono">{item.source_reference}</span>
                       </p>
                     )}
                     {linkedTask && (
                       <p className="text-xs text-indigo-600 dark:text-indigo-400">
-                        Liên kết công việc:{" "}
+                        {t("Liên kết công việc:", "Linked task:")}{" "}
                         <strong>
                           {linkedTask.display_id} — {linkedTask.title}
                         </strong>
@@ -318,7 +334,7 @@ export default function InboxPage() {
                     )}
                     {item.clarification_note && (
                       <p className="text-xs text-amber-700 dark:text-amber-300">
-                        Yêu cầu làm rõ: {item.clarification_note}
+                        {t("Yêu cầu làm rõ:", "Clarification:")} {item.clarification_note}
                       </p>
                     )}
                   </div>
@@ -331,7 +347,7 @@ export default function InboxPage() {
                         onClick={() => void openProcessModal(item)}
                       >
                         <ArrowRightCircle className="h-3.5 w-3.5" />
-                        Xử lý / Chuyển việc
+                        {t("Xử lý / Chuyển việc", "Triage / Convert")}
                       </Button>
                     )}
                     {item.status !== "DUPLICATE" && item.status !== "ARCHIVED" && (
@@ -340,11 +356,11 @@ export default function InboxPage() {
                         variant="outline"
                         onClick={async () => {
                           await InboxRepository.updateStatus(item.id, "DUPLICATE");
-                          toast.success("Đã đánh dấu trùng lặp.");
+                          toast.success(t("Đã đánh dấu trùng lặp.", "Marked as duplicate."));
                         }}
                       >
                         <CopyX className="h-3.5 w-3.5" />
-                        Trùng
+                        {t("Trùng", "Duplicate")}
                       </Button>
                     )}
                     {item.status !== "ARCHIVED" && (
@@ -353,11 +369,11 @@ export default function InboxPage() {
                         variant="ghost"
                         onClick={async () => {
                           await InboxRepository.updateStatus(item.id, "ARCHIVED");
-                          toast.success("Đã lưu trữ mục Inbox.");
+                          toast.success(t("Đã lưu trữ mục Inbox.", "Archived inbox item."));
                         }}
                       >
                         <Archive className="h-3.5 w-3.5" />
-                        Lưu trữ
+                        {t("Lưu trữ", "Archive")}
                       </Button>
                     )}
                   </div>
@@ -372,7 +388,7 @@ export default function InboxPage() {
       <Modal
         open={Boolean(activeItem)}
         onClose={() => setActiveItem(null)}
-        title="Xử lý mục Universal Inbox"
+        title={t("Xử lý mục Universal Inbox", "Triage Inbox Item")}
         description={activeItem?.title}
         maxWidthClass="max-w-xl"
       >
@@ -381,7 +397,10 @@ export default function InboxPage() {
             {potentialDuplicates.length > 0 && (
               <AlertBanner
                 tone="warning"
-                title={`Phát hiện ${potentialDuplicates.length} công việc tương tự hoặc trùng nguồn tham chiếu`}
+                title={t(
+                  `Phát hiện ${potentialDuplicates.length} công việc tương tự hoặc trùng nguồn tham chiếu`,
+                  `Found ${potentialDuplicates.length} similar task(s) or matching source references`,
+                )}
               >
                 <ul className="mt-1 list-disc pl-4 space-y-0.5">
                   {potentialDuplicates.map((d) => (
@@ -391,7 +410,10 @@ export default function InboxPage() {
                   ))}
                 </ul>
                 <p className="mt-1">
-                  Khuyến nghị liên kết vào công việc có sẵn bên dưới để tránh tạo bản ghi trùng.
+                  {t(
+                    "Khuyến nghị liên kết vào công việc có sẵn bên dưới để tránh tạo bản ghi trùng.",
+                    "Consider linking to an existing task below to avoid duplicate records.",
+                  )}
                 </p>
               </AlertBanner>
             )}
@@ -399,11 +421,14 @@ export default function InboxPage() {
             {/* Option 1: Convert to Task */}
             <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 space-y-3">
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                1. Chuyển thành công việc mới trong Master Task Registry
+                {t(
+                  "1. Chuyển thành công việc mới trong Master Task Registry",
+                  "1. Convert into a new task in Master Task Registry",
+                )}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <Label>Phân hệ</Label>
+                  <Label>{t("Phân hệ", "Module")}</Label>
                   <Select
                     value={convertModule}
                     onChange={(e) =>
@@ -412,13 +437,13 @@ export default function InboxPage() {
                   >
                     {(Object.keys(MODULE_META) as TaskModule[]).map((m) => (
                       <option key={m} value={m}>
-                        {MODULE_META[m].label}
+                        {getModuleLabel(m, locale)}
                       </option>
                     ))}
                   </Select>
                 </div>
                 <div>
-                  <Label>Ưu tiên</Label>
+                  <Label>{t("Ưu tiên", "Priority")}</Label>
                   <Select
                     value={convertPriority}
                     onChange={(e) =>
@@ -433,7 +458,7 @@ export default function InboxPage() {
                   </Select>
                 </div>
                 <div>
-                  <Label>Hạn chót (tùy chọn)</Label>
+                  <Label>{t("Hạn chót (tùy chọn)", "Due Date (optional)")}</Label>
                   <Input
                     type="date"
                     value={convertDueAt}
@@ -450,12 +475,15 @@ export default function InboxPage() {
                 {potentialDuplicates.length > 0 ? (
                   <>
                     <AlertTriangle className="h-3.5 w-3.5" />
-                    Vẫn tạo công việc mới (đã kiểm tra trùng)
+                    {t(
+                      "Vẫn tạo công việc mới (đã kiểm tra trùng)",
+                      "Create Task Anyway (Duplicate Checked)",
+                    )}
                   </>
                 ) : (
                   <>
                     <ArrowRightCircle className="h-3.5 w-3.5" />
-                    Chuyển thành công việc mới
+                    {t("Chuyển thành công việc mới", "Convert to New Task")}
                   </>
                 )}
               </Button>
@@ -464,7 +492,7 @@ export default function InboxPage() {
             {/* Option 2: Link to existing task */}
             <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 space-y-2.5">
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                2. Liên kết với công việc đã tồn tại
+                {t("2. Liên kết với công việc đã tồn tại", "2. Link to an existing task")}
               </p>
               <div className="flex gap-2">
                 <Select
@@ -472,10 +500,10 @@ export default function InboxPage() {
                   onChange={(e) => setLinkTaskId(e.target.value)}
                   className="flex-1"
                 >
-                  <option value="">Chọn công việc hiện có...</option>
-                  {activeTasks.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.display_id} — {t.title}
+                  <option value="">{t("Chọn công việc hiện có...", "Select an existing task...")}</option>
+                  {activeTasks.map((task) => (
+                    <option key={task.id} value={task.id}>
+                      {task.display_id} — {task.title}
                     </option>
                   ))}
                 </Select>
@@ -486,7 +514,7 @@ export default function InboxPage() {
                   onClick={() => void handleLink()}
                 >
                   <Link2 className="h-3.5 w-3.5" />
-                  Liên kết
+                  {t("Liên kết", "Link")}
                 </Button>
               </div>
             </div>
@@ -494,13 +522,16 @@ export default function InboxPage() {
             {/* Option 3: Request Clarification */}
             <div className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800 space-y-2.5">
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                3. Yêu cầu làm rõ thông tin
+                {t("3. Yêu cầu làm rõ thông tin", "3. Request clarification")}
               </p>
               <div className="flex gap-2">
                 <Input
                   value={clarifyNote}
                   onChange={(e) => setClarifyNote(e.target.value)}
-                  placeholder="Ghi rõ câu hỏi hoặc dữ kiện còn thiếu..."
+                  placeholder={t(
+                    "Ghi rõ câu hỏi hoặc dữ kiện còn thiếu...",
+                    "Specify missing details or open questions...",
+                  )}
                 />
                 <Button
                   size="sm"
@@ -509,14 +540,18 @@ export default function InboxPage() {
                     await InboxRepository.updateStatus(
                       activeItem.id,
                       "NEEDS_CLARIFICATION",
-                      clarifyNote || "Cần bổ sung chi tiết trước khi thực hiện.",
+                      clarifyNote ||
+                        t(
+                          "Cần bổ sung chi tiết trước khi thực hiện.",
+                          "Additional details required before execution.",
+                        ),
                     );
-                    toast.success("Đã chuyển sang trạng thái Cần làm rõ.");
+                    toast.success(t("Đã chuyển sang trạng thái Cần làm rõ.", "Marked as Needs Clarification."));
                     setActiveItem(null);
                   }}
                 >
                   <HelpCircle className="h-3.5 w-3.5" />
-                  Cần làm rõ
+                  {t("Cần làm rõ", "Needs Clarification")}
                 </Button>
               </div>
             </div>
