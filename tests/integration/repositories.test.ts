@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PersonalOSDatabase } from "@/lib/storage/db";
 import {
   AgentRepository,
+  AiBridgeRepository,
   ApprovalRepository,
   DailyFocusRepository,
   FinanceRepository,
@@ -611,5 +612,123 @@ describe("Repository Integration Tests (Dexie + Business Rules)", () => {
 
     const exported = await SyncRepository.exportPayload("SYNC_FULL", testDb);
     expect(exported.data.project_spaces?.some((p) => p.id === proj.id)).toBe(true);
+  });
+
+  it("P1 (BL-007 & BL-009): Atomic CSV statement batch import & human-approved AI proposal apply with Audit Logs", async () => {
+    const usdAcc = await FinanceRepository.createAccount(
+      {
+        name: "Mercury Checking",
+        account_type: "BANK",
+        opening_balance: 100000,
+        reserved_amount: 0,
+        currency: "USD",
+      },
+      testDb,
+    );
+
+    const csvRes = await FinanceRepository.importTransactionsBatch(
+      [
+        {
+          account_id: usdAcc.id,
+          destination_account_id: null,
+          transaction_type: "INCOME",
+          amount: 42000,
+          category_id: null,
+          status: "CONFIRMED",
+          verification_status: "VERIFIED",
+          transaction_date: "2026-12-18",
+          description: "Polar Payout",
+          source_reference: "POLAR-1",
+          is_demo: false,
+        },
+        {
+          account_id: usdAcc.id,
+          destination_account_id: null,
+          transaction_type: "EXPENSE",
+          amount: 2500,
+          category_id: null,
+          status: "CONFIRMED",
+          verification_status: "VERIFIED",
+          transaction_date: "2026-12-19",
+          description: "Vercel Hosting",
+          source_reference: "VCL-1",
+          is_demo: false,
+        },
+      ],
+      { accountId: usdAcc.id, fileName: "mercury-dec.csv" },
+      testDb,
+    );
+
+    expect(csvRes.importedCount).toBe(2);
+    expect(csvRes.currency).toBe("USD");
+    const txsAfter = await testDb.transactions.toArray();
+    expect(txsAfter).toHaveLength(2);
+
+    const aiRes = await AiBridgeRepository.applyApprovedProposals(
+      [
+        {
+          id: "p1",
+          kind: "TASK",
+          title: "Launch Polar checkout",
+          detail: "End-to-end billing",
+          module: "PROJECTS",
+          priority: "P0",
+          importance: "HIGH",
+          urgency: "HIGH",
+          due_at: "2026-12-25",
+          next_action: "Verify webhook secret",
+          risk_level: "MEDIUM",
+          approval_category: "OTHER_HIGH_IMPACT",
+          scope: null,
+          source_reference: "Claude Import",
+          duplicateOf: null,
+        },
+        {
+          id: "p2",
+          kind: "INBOX",
+          title: "Explore Raycast plugin",
+          detail: "Quick capture idea",
+          module: "COMMAND",
+          priority: "P2",
+          importance: "HIGH",
+          urgency: "LOW",
+          due_at: null,
+          next_action: null,
+          risk_level: "LOW",
+          approval_category: "OTHER_HIGH_IMPACT",
+          scope: null,
+          source_reference: "Claude Import",
+          duplicateOf: null,
+        },
+        {
+          id: "p3",
+          kind: "APPROVAL",
+          title: "Cut over production DNS",
+          detail: "DNS only",
+          module: "AI_OPS",
+          priority: "P1",
+          importance: "HIGH",
+          urgency: "HIGH",
+          due_at: null,
+          next_action: null,
+          risk_level: "HIGH",
+          approval_category: "PRODUCTION_DEPLOYMENT",
+          scope: "DNS record switch only",
+          source_reference: "Claude Import",
+          duplicateOf: null,
+        },
+      ],
+      { sourceTool: "Claude" },
+      testDb,
+    );
+
+    expect(aiRes).toEqual({ tasksCreated: 1, inboxCreated: 1, approvalsCreated: 1 });
+    expect((await testDb.tasks.toArray()).some((t) => t.title === "Launch Polar checkout")).toBe(true);
+    expect((await testDb.inbox_items.toArray()).some((i) => i.title === "Explore Raycast plugin")).toBe(true);
+    expect((await testDb.approvals.toArray()).some((a) => a.requested_action === "Cut over production DNS")).toBe(true);
+
+    const logs = await testDb.audit_logs.toArray();
+    expect(logs.some((l) => l.action === "FINANCE_CSV_IMPORT")).toBe(true);
+    expect(logs.some((l) => l.action === "AI_OUTPUT_IMPORT")).toBe(true);
   });
 });

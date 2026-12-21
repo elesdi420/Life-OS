@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   CheckCircle2,
   Edit3,
+  FileSpreadsheet,
   Landmark,
   PieChart,
   Plus,
@@ -73,6 +74,7 @@ import {
   Modal,
   Select,
 } from "@/components/ui/primitives";
+import { CsvStatementImporterModal } from "@/components/finance/CsvStatementImporterModal";
 
 const ACCOUNT_TYPE_LABELS: Record<AccountType, { vi: string; en: string }> = {
   BANK: { vi: "Ngân hàng", en: "Bank" },
@@ -112,7 +114,8 @@ type ActiveModal =
   | { kind: "debt" }
   | { kind: "goal" }
   | { kind: "goalProgress"; goal: Goal }
-  | { kind: "subscription"; editing?: ModuleEntry };
+  | { kind: "subscription"; editing?: ModuleEntry }
+  | { kind: "csv" };
 
 export default function FinancePage() {
   const profile = useUserProfile();
@@ -556,6 +559,14 @@ export default function FinancePage() {
           >
             <Landmark className="h-4 w-4" />
             {t("Thêm tài khoản", "Add Account")}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setModal({ kind: "csv" })}
+            disabled={activeAccounts.length === 0}
+          >
+            <FileSpreadsheet className="h-4 w-4 text-[#007AFF]" />
+            {t("Nhập CSV sao kê", "Import CSV")}
           </Button>
           <Button onClick={() => openTxModal()} disabled={activeAccounts.length === 0}>
             <Plus className="h-4 w-4" />
@@ -1984,6 +1995,21 @@ export default function FinancePage() {
           </form>
         )}
       </Modal>
+      <CsvStatementImporterModal
+        open={modal?.kind === "csv"}
+        onClose={() => setModal(null)}
+        accounts={activeAccounts}
+        categories={categories}
+        transactions={transactions}
+        defaultAccountId={
+          activeAccounts.find((a) => (a.currency || "VND").toUpperCase() === currency)?.id ??
+          activeAccounts[0]?.id
+        }
+        locale={locale}
+        rawLocale={profile?.locale}
+        timezone={timezone}
+        dateFormat={dateFormat}
+      />
     </div>
   );
 }

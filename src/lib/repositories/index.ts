@@ -53,6 +53,11 @@ import {
   validateTaskTransitionToDone,
 } from "@/domain/rules/taskRules";
 import { calculateFinanceSummary } from "@/domain/rules/financeRules";
+import type {
+  AiParsedProposal,
+  AiSourceTool,
+} from "@/domain/rules/aiBridgeRules";
+import type { DraftCsvTransaction } from "@/domain/rules/csvStatementRules";
 import {
   buildSyncImportPreview,
   type LocalSnapshot,
@@ -1242,6 +1247,78 @@ export const FinanceRepository = {
     return tx;
   },
 
+  /**
+   * BL-007: Atomic batch import for validated CSV statement transactions.
+   * Honors BR-009 (exact integer minor-units) and writes a single AuditLog entry (BR-018).
+   */
+  async importTransactionsBatch(
+    rows: DraftCsvTransaction[],
+    options: { accountId: string; fileName?: string },
+    database: PersonalOSDatabase = db,
+  ): Promise<{ importedCount: number; accountName: string; currency: string }> {
+    if (rows.length === 0) {
+      throw new Error("Không có dòng giao dịch nào được chọn để nhập.");
+    }
+    const account = await database.accounts.get(options.accountId);
+    if (!account || account.archived_at !== null) {
+      throw new Error("Tài khoản đích không tồn tại hoặc đã lưu trữ.");
+    }
+
+    const nowIso = new Date().toISOString();
+    const toInsert: Transaction[] = rows.map((row) => {
+      const parsed = transactionCreateSchema.parse({
+        ...row,
+        account_id: account.id,
+        destination_account_id: null,
+        is_demo: false,
+      });
+      return {
+        id: createUuid(),
+        account_id: account.id,
+        destination_account_id: null,
+        transaction_type: parsed.transaction_type,
+        amount: parsed.amount,
+        category_id: parsed.category_id ?? null,
+        status: parsed.status,
+        verification_status: parsed.verification_status,
+        transaction_date: parsed.transaction_date,
+        description: sanitizePlainText(parsed.description),
+        source_reference: parsed.source_reference
+          ? sanitizePlainText(parsed.source_reference)
+          : null,
+        created_at: nowIso,
+        updated_at: nowIso,
+        is_demo: false,
+      };
+    });
+
+    await database.transaction(
+      "rw",
+      database.transactions,
+      database.audit_logs,
+      async () => {
+        await database.transactions.bulkAdd(toInsert);
+        await appendAudit(database, {
+          action: "FINANCE_CSV_IMPORT",
+          entity_type: "ACCOUNT",
+          entity_id: account.id,
+          new_value: {
+            importedCount: toInsert.length,
+            currency: account.currency,
+            fileName: options.fileName ?? "pasted-csv",
+          },
+          detail: `Nhập CSV sao kê (+${toInsert.length} giao dịch, ${account.currency}) vào tài khoản "${account.name}".`,
+        });
+      },
+    );
+
+    return {
+      importedCount: toInsert.length,
+      accountName: account.name,
+      currency: account.currency,
+    };
+  },
+
   async updateTransactionStatus(
     txId: string,
     status: TransactionStatus,
@@ -2349,5 +2426,199 @@ export const SyncRepository = {
     });
 
     return { created, updated, skipped };
+  },
+};
+
+export const AiBridgeRepository = {
+  /**
+   * BL-009 / BR-020: Atomically applies ONLY user-approved proposals parsed from external AI output
+   * (ChatGPT, Claude, Gemini, Codex, Cursor, DOT) and writes an AuditLog entry.
+   */
+  async applyApprovedProposals(
+    proposals: AiParsedProposal[],
+    options: { sourceTool: AiSourceTool },
+    database: PersonalOSDatabase = db,
+  ): Promise<{ tasksCreated: number; inboxCreated: number; approvalsCreated: number }> {
+    if (proposals.length === 0) {
+      throw new Error("Chưa có đề xuất nào được chọn để áp dụng.");
+    }
+
+    const inboxSourceType: InboxItem["source_type"] =
+      options.sourceTool === "ChatGPT"
+        ? "CHATGPT_HANDOFF"
+        : options.sourceTool === "DOT"
+          ? "DOT_HANDOFF"
+          : options.sourceTool === "Codex"
+            ? "CODEX_HANDOFF"
+            : "EXTERNAL_REF";
+
+    let tasksCreated = 0;
+    let inboxCreated = 0;
+    let approvalsCreated = 0;
+
+    await database.transaction(
+      "rw",
+      [
+        database.tasks,
+        database.inbox_items,
+        database.approvals,
+        database.user_profiles,
+        database.audit_logs,
+      ],
+      async () => {
+        const profile =
+          (await database.user_profiles.get(DEFAULT_OWNER_ID)) ??
+          (await database.user_profiles.toCollection().first());
+        const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
+        const todayKey = getDateKeyInTimezone(new Date(), timezone);
+        const nowIso = new Date().toISOString();
+
+        const existingTasks = await database.tasks.toArray();
+        const usedTaskIds = new Set(existingTasks.map((t) => t.display_id));
+
+        const existingApprovals = await database.approvals.toArray();
+        const usedApprovalCodes = new Set(existingApprovals.map((a) => a.request_code));
+        const compactDate = todayKey.replace(/-/g, "");
+        let aprSeq = 1;
+
+        for (const prop of proposals) {
+          if (prop.kind === "TASK") {
+            const displayId = generateDisplayId(prop.module, usedTaskIds, todayKey);
+            usedTaskIds.add(displayId);
+
+            const parsed = taskCreateSchema.parse({
+              display_id: displayId,
+              title: prop.title,
+              description: prop.detail,
+              module: prop.module,
+              priority: prop.priority,
+              importance: prop.importance,
+              urgency: prop.urgency,
+              due_at: prop.due_at,
+              next_action: prop.next_action,
+              source_reference: prop.source_reference ?? `${options.sourceTool} Import`,
+              is_demo: false,
+            });
+
+            const task: Task = {
+              id: createUuid(),
+              display_id: displayId,
+              title: sanitizePlainText(parsed.title),
+              description: parsed.description ? sanitizePlainText(parsed.description) : null,
+              module: parsed.module,
+              scope: parsed.scope,
+              status: parsed.status,
+              priority: parsed.priority,
+              importance: parsed.importance,
+              urgency: parsed.urgency,
+              owner_id: parsed.owner_id,
+              assigned_agent_id: null,
+              due_at: parsed.due_at ?? null,
+              estimated_minutes: null,
+              next_action: parsed.next_action ? sanitizePlainText(parsed.next_action) : null,
+              completion_criteria: null,
+              evidence: null,
+              source_id: null,
+              source_reference: parsed.source_reference
+                ? sanitizePlainText(parsed.source_reference)
+                : null,
+              verification_status: "USER_REPORTED",
+              requires_approval: false,
+              approval_id: null,
+              created_at: nowIso,
+              updated_at: nowIso,
+              completed_at: null,
+              archived_at: null,
+              revision: 1,
+              is_demo: false,
+            };
+
+            await database.tasks.add(task);
+            tasksCreated += 1;
+          } else if (prop.kind === "INBOX") {
+            const parsed = inboxCreateSchema.parse({
+              title: prop.title,
+              content: prop.detail,
+              source_type: inboxSourceType,
+              source_reference: prop.source_reference ?? `${options.sourceTool} Import`,
+              is_demo: false,
+            });
+
+            const item: InboxItem = {
+              id: createUuid(),
+              title: sanitizePlainText(parsed.title),
+              content: parsed.content ? sanitizePlainText(parsed.content) : null,
+              source_type: parsed.source_type,
+              source_reference: parsed.source_reference
+                ? sanitizePlainText(parsed.source_reference)
+                : null,
+              status: "UNPROCESSED",
+              linked_task_id: null,
+              clarification_note: null,
+              received_at: nowIso,
+              processed_at: null,
+              is_demo: false,
+            };
+
+            await database.inbox_items.add(item);
+            inboxCreated += 1;
+          } else if (prop.kind === "APPROVAL") {
+            let code = `APR-${compactDate}-${String(aprSeq).padStart(3, "0")}`;
+            while (usedApprovalCodes.has(code)) {
+              aprSeq += 1;
+              code = `APR-${compactDate}-${String(aprSeq).padStart(3, "0")}`;
+            }
+            usedApprovalCodes.add(code);
+
+            const parsed = approvalCreateSchema.parse({
+              requested_action: prop.title,
+              category: prop.approval_category,
+              target_entity: "AI_PROPOSAL",
+              target_id: null,
+              requester: options.sourceTool,
+              risk_level: prop.risk_level,
+              scope: prop.scope ?? prop.detail ?? "Đề xuất từ AI chờ chủ sở hữu phê duyệt",
+              is_demo: false,
+            });
+
+            const approval: Approval = {
+              id: createUuid(),
+              request_code: code,
+              requested_action: sanitizePlainText(parsed.requested_action),
+              category: parsed.category,
+              target_entity: sanitizePlainText(parsed.target_entity),
+              target_id: parsed.target_id ?? null,
+              requester: sanitizePlainText(parsed.requester),
+              risk_level: parsed.risk_level,
+              scope: sanitizePlainText(parsed.scope),
+              status: "PENDING",
+              decision_maker: null,
+              decision_reason: null,
+              created_at: nowIso,
+              decided_at: null,
+              is_demo: false,
+            };
+
+            await database.approvals.add(approval);
+            approvalsCreated += 1;
+          }
+        }
+
+        await appendAudit(database, {
+          action: "AI_OUTPUT_IMPORT",
+          entity_type: "AI_BRIDGE",
+          entity_id: options.sourceTool,
+          new_value: {
+            sourceTool: options.sourceTool,
+            tasksCreated,
+            inboxCreated,
+            approvalsCreated,
+          },
+          detail: `Duyệt & áp dụng đề xuất từ ${options.sourceTool}: +${tasksCreated} Task, +${inboxCreated} Inbox, +${approvalsCreated} Approval.`,
+        });
+      },
+    );
+
+    return { tasksCreated, inboxCreated, approvalsCreated };
   },
 };

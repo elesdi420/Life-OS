@@ -5,11 +5,13 @@ import {
   AlertTriangle,
   Archive,
   ArrowRightCircle,
+  ClipboardPaste,
   CopyX,
   HelpCircle,
   Inbox,
   Link2,
   Plus,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import type {
@@ -44,6 +46,7 @@ import {
   Select,
   Textarea,
 } from "@/components/ui/primitives";
+import { AiBridgePanel } from "@/components/ai/AiBridgePanel";
 
 const SOURCE_LABELS: Record<InboxSourceType, { vi: string; en: string }> = {
   MANUAL: { vi: "Nhập thủ công", en: "Manual Entry" },
@@ -92,6 +95,7 @@ export default function InboxPage() {
   const [convertDueAt, setConvertDueAt] = useState("");
   const [linkTaskId, setLinkTaskId] = useState("");
   const [clarifyNote, setClarifyNote] = useState("");
+  const [aiModalTab, setAiModalTab] = useState<"prompt" | "import" | null>(null);
 
   const filteredItems = useMemo(() => {
     if (statusFilter === "ALL") return inboxItems;
@@ -165,16 +169,28 @@ export default function InboxPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          {t("Hộp thư đến — Universal Inbox", "Universal Inbox")}
-        </h1>
-        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          {t(
-            "Thu thập nhanh ghi chú, ý tưởng, yêu cầu theo dõi và thông tin bàn giao • Tự động đối chiếu trùng lặp trước khi chuyển thành công việc (FR-006).",
-            "Quickly capture notes, ideas, follow-ups, and AI handoffs • Automatic duplicate check before converting into tasks (FR-006).",
-          )}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            {t("Hộp thư đến — Universal Inbox", "Universal Inbox")}
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+            {t(
+              "Thu thập nhanh ghi chú, ý tưởng, yêu cầu theo dõi và thông tin bàn giao • Tự động đối chiếu trùng lặp trước khi chuyển thành công việc (FR-006).",
+              "Quickly capture notes, ideas, follow-ups, and AI handoffs • Automatic duplicate check before converting into tasks (FR-006).",
+            )}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setAiModalTab("prompt")}>
+            <Sparkles className="h-3.5 w-3.5 text-[#007AFF]" />
+            {t("Briefing Prompt AI", "AI Briefing Prompt")}
+          </Button>
+          <Button size="sm" onClick={() => setAiModalTab("import")}>
+            <ClipboardPaste className="h-3.5 w-3.5" />
+            {t("Dán Output từ AI", "Paste AI Output")}
+          </Button>
+        </div>
       </div>
 
       {/* Quick Capture Form */}
@@ -556,6 +572,29 @@ export default function InboxPage() {
               </div>
             </div>
           </div>
+        )}
+      </Modal>
+
+      {/* BL-009: Smart AI Output Importer & Briefing Prompt Modal */}
+      <Modal
+        open={Boolean(aiModalTab)}
+        onClose={() => setAiModalTab(null)}
+        title={t(
+          "Cầu nối AI Thông minh — Briefing Prompt & Dán Output (BL-009)",
+          "Smart AI Bridge — Briefing Prompt & Output Importer (BL-009)",
+        )}
+        description={t(
+          "Trích xuất đề xuất từ ChatGPT / Claude / Gemini / Codex / Cursor có kiểm duyệt chủ sở hữu trước khi lưu.",
+          "Extract proposals from ChatGPT / Claude / Gemini / Codex / Cursor with explicit human approval before saving.",
+        )}
+        maxWidthClass="max-w-3xl"
+      >
+        {aiModalTab && (
+          <AiBridgePanel
+            key={aiModalTab}
+            initialTab={aiModalTab}
+            onApplied={() => setAiModalTab(null)}
+          />
         )}
       </Modal>
     </div>

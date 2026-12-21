@@ -44,9 +44,9 @@
 * **`BL-006` [x DONE v4.3.2] — Định vị lại Landing `/` & bổ sung Pháp lý (`/privacy`, `/terms`):** Đã định vị lại `/` theo mũi nhọn **Privacy-First Founder Command Center** (Projects + Multi-Currency Cashflow + Human-Approved AI), cập nhật bảng giá `$12/mo • $99/yr • $89 Founding LTD (BYOK)` qua Polar.sh / Paddle và tạo `/privacy`, `/terms` song ngữ EN/VI.
 
 ### P1 — Tính Năng Tạo Lý Do Trả Tiền & Giữ Chân (Local-First + Bridge)
-* **`BL-007` — Smart CSV / Excel Statement Importer trong `/finance`:** Cho phép kéo thả file CSV sao kê (Wise, Payoneer, ngân hàng VN, Polar/Stripe), map cột, xem trước chống trùng và nhập hàng loạt hoàn toàn cục bộ.
+* **`BL-007` [x DONE v4.4.0] — Smart CSV / Excel Statement Importer trong `/finance`:** Đã triển khai `csvStatementRules.ts`, `FinanceRepository.importTransactionsBatch` và `CsvStatementImporterModal` hỗ trợ kéo thả/dán CSV/TSV (Wise, Payoneer, Stripe/Polar, ngân hàng VN cột Nợ/Có tách riêng), tự động ánh xạ cột, tách tiền tệ chính xác theo tài khoản đích, xem trước chống trùng và nhập hàng loạt nguyên tử hoàn toàn cục bộ.
 * **`BL-008` — Dependency `BLOCKS` Cycle Check & Blocker Indicators:** Thêm kiểm tra đồ thị vòng lặp trong `TaskRepository.addDependency`, hiện badge `"Bị chặn bởi ..."` trên Kanban/Tasks/Drawer.
-* **`BL-009` — Smart AI Output Importer + One-Click Briefing Prompt (`/agents` & `/inbox`):** Tạo prompt chuẩn ngữ cảnh + ô dán output từ ChatGPT/Claude/Gemini/Codex để tự parse thành đề xuất Task/Inbox/Review cho người dùng bấm duyệt (`BR-020`).
+* **`BL-009` [x DONE v4.4.0] — Smart AI Output Importer + One-Click Briefing Prompt (`/agents` & `/inbox`):** Đã triển khai `aiBridgeRules.ts`, `AiBridgeRepository.applyApprovedProposals` và `AiBridgePanel` cho phép tạo Briefing Prompt 1-click kèm ngữ cảnh sống & dán phản hồi từ ChatGPT/Claude/Gemini/Codex/Cursor (hỗ trợ cả JSON lẫn Markdown checklist) để trích xuất, phát hiện trùng và bấm duyệt vào Tasks/Inbox/Approval Center (`BR-020`).
 * **`BL-010` — Encrypted Backup (`AES-GCM`) & Nhắc sao lưu 7 ngày (`/data`):** Tùy chọn đặt mật khẩu mã hóa file JSON xuất ra bằng Web Crypto API + gọi `navigator.storage.persist()` + diff xung đột từng trường.
 * **`BL-011` — Nâng cấp Projects Hub, Daily Focus & Weekly Review:**
   * `/projects`: thêm nút tạo Goal trực tiếp gắn `project_id` và liên kết mở Kanban lọc sẵn theo project.

@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Bot, CheckCircle2, Lock, ShieldAlert, Wrench } from "lucide-react";
+import { Bot, CheckCircle2, Lock, ShieldAlert, Sparkles, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import type { Agent, AgentIntegrationStatus } from "@/domain/entities/types";
 import { AgentRepository } from "@/lib/repositories";
-import { useAgents, useTasks } from "@/hooks/usePersonalOS";
-import { STATUS_META } from "@/domain/rules/taskRules";
+import { useAgents, useTasks, useUserProfile } from "@/hooks/usePersonalOS";
+import { getStatusLabel, STATUS_META } from "@/domain/rules/taskRules";
+import { resolveAppLocale, tr } from "@/lib/i18n";
+import { AiBridgePanel } from "@/components/ai/AiBridgePanel";
 import {
   AlertBanner,
   Badge,
@@ -25,29 +27,37 @@ import {
 
 const INTEGRATION_BADGES: Record<
   AgentIntegrationStatus,
-  { label: string; cls: string }
+  { vi: string; en: string; cls: string }
 > = {
   MANUAL_HANDOFF: {
-    label: "Bàn giao thủ công (MANUAL_HANDOFF)",
+    vi: "Bàn giao thủ công (MANUAL_HANDOFF)",
+    en: "Manual Handoff (MANUAL_HANDOFF)",
     cls: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
   },
   NOT_CONNECTED: {
-    label: "Chưa kết nối (NOT_CONNECTED)",
+    vi: "Chưa kết nối (NOT_CONNECTED)",
+    en: "Not Connected (NOT_CONNECTED)",
     cls: "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
   },
   CONNECTED: {
-    label: "Đã kết nối xác minh (CONNECTED)",
+    vi: "Đã kết nối xác minh (CONNECTED)",
+    en: "Verified Connected (CONNECTED)",
     cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
   },
   ERROR: {
-    label: "Lỗi kết nối (ERROR)",
+    vi: "Lỗi kết nối (ERROR)",
+    en: "Connection Error (ERROR)",
     cls: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
   },
 };
 
 export default function AgentsPage() {
+  const profile = useUserProfile();
   const agents = useAgents();
   const tasks = useTasks();
+
+  const locale = useMemo(() => resolveAppLocale(profile?.locale), [profile?.locale]);
+  const t = (vi: string, en: string) => tr(locale, vi, en);
 
   const [editing, setEditing] = useState<Agent | null>(null);
   const [status, setStatus] = useState<AgentIntegrationStatus>("MANUAL_HANDOFF");
@@ -61,10 +71,15 @@ export default function AgentsPage() {
         integration_status: status,
         notes,
       });
-      toast.success(`Đã cập nhật cấu hình bàn giao cho ${editing.name}.`);
+      toast.success(
+        t(
+          `Đã cập nhật cấu hình bàn giao cho ${editing.name}.`,
+          `Updated handoff settings for ${editing.name}.`,
+        ),
+      );
       setEditing(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Không thể cập nhật.");
+      toast.error(err instanceof Error ? err.message : t("Không thể cập nhật.", "Could not update."));
     }
   };
 
@@ -73,26 +88,64 @@ export default function AgentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Vận hành AI — AI Operations Registry
+            {t("Vận hành AI — AI Operations & Bridge", "AI Operations & Bridge")}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Danh bạ các vai trò AI (ChatGPT, DOT, Codex) theo Personal OS Protocol v3.0 • Không hiển thị trạng thái &ldquo;Online&rdquo; giả mạo khi chưa xác minh kết nối API (BR-015 / AC-032).
+            {t(
+              "Tạo Briefing Prompt 1-click gửi AI ngoài, dán kết quả kiểm duyệt thẳng vào sổ (BL-009) & quản trị danh bạ vai trò AI (BR-015 / BR-020).",
+              "Generate 1-click context prompts for external AIs, parse & approve outputs straight into your workspace (BL-009), and govern AI roles (BR-015 / BR-020).",
+            )}
           </p>
         </div>
         <Link href="/data">
-          <Button variant="outline">Mở /sync Handoff JSON →</Button>
+          <Button variant="outline">
+            {t("Mở /sync Handoff JSON →", "Open /sync Handoff JSON →")}
+          </Button>
         </Link>
       </div>
 
-      <AlertBanner tone="info" title="Chế độ hoạt động Giai đoạn 1 MVP">
-        Tất cả tác nhân AI hiện mặc định ở trạng thái <strong>MANUAL_HANDOFF</strong> hoặc <strong>NOT_CONNECTED</strong>. Để phối hợp với ChatGPT, DOT hoặc Codex, xuất gói <code>/sync OUT</code> tại mục Quản lý dữ liệu và nhập kết quả có kiểm duyệt qua <code>/sync IN</code>.
+      {/* BL-009: Smart AI Bridge Workbench (Zero-Backend) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Sparkles className="h-4 w-4 text-[#007AFF]" />
+            {t(
+              "Cầu nối AI Thông minh — One-Click Prompt & Output Importer (Zero Backend)",
+              "Smart AI Bridge — One-Click Prompt & Output Importer (Zero Backend)",
+            )}
+          </CardTitle>
+          <CardDescription>
+            {t(
+              "Dùng ngay với tài khoản ChatGPT, Claude, Gemini, Codex hoặc Cursor bạn đang có — không cần API key. Mọi đề xuất AI đều phải qua bạn bấm duyệt trước khi ghi (BR-020).",
+              "Works instantly with your existing ChatGPT, Claude, Gemini, Codex, or Cursor subscription — zero API keys needed. Every AI proposal requires your explicit approval (BR-020).",
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <AiBridgePanel initialTab="prompt" />
+        </CardContent>
+      </Card>
+
+      <AlertBanner
+        tone="info"
+        title={t("Chế độ kết nối trung thực (BR-015 / AC-032)", "Honest Connectivity Policy (BR-015 / AC-032)")}
+      >
+        {locale === "en" ? (
+          <>
+            All agents default to <strong>MANUAL_HANDOFF</strong> or <strong>NOT_CONNECTED</strong> until real BYOK / MCP connections are configured and verified in Phase 2. Use the Smart AI Bridge above or <code>/sync OUT</code> / <code>/sync IN</code> for zero-friction manual handoffs today.
+          </>
+        ) : (
+          <>
+            Tất cả tác nhân AI hiện mặc định ở trạng thái <strong>MANUAL_HANDOFF</strong> hoặc <strong>NOT_CONNECTED</strong> (không báo &ldquo;Online&rdquo; giả mạo). Sử dụng Cầu nối AI Thông minh phía trên hoặc <code>/sync OUT</code> / <code>/sync IN</code> để phối hợp kiểm duyệt ngay hôm nay.
+          </>
+        )}
       </AlertBanner>
 
       {/* Agent Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {agents.map((agent) => {
           const assignedTasks = tasks.filter(
-            (t) => t.archived_at === null && t.assigned_agent_id === agent.id,
+            (task) => task.archived_at === null && task.assigned_agent_id === agent.id,
           );
           const badge = INTEGRATION_BADGES[agent.integration_status];
           return (
@@ -106,8 +159,8 @@ export default function AgentsPage() {
                     <div>
                       <CardTitle>{agent.name}</CardTitle>
                       <p className="text-[11px] text-slate-500">
-                        Xác minh kết nối:{" "}
-                        {agent.last_verified_at ?? "Chưa xác minh"}
+                        {t("Xác minh kết nối:", "Last verified:")}{" "}
+                        {agent.last_verified_at ?? t("Chưa xác minh", "Unverified")}
                       </p>
                     </div>
                   </div>
@@ -121,11 +174,11 @@ export default function AgentsPage() {
                     }}
                   >
                     <Wrench className="h-3.5 w-3.5" />
-                    Ghi chú
+                    {t("Ghi chú", "Configure")}
                   </Button>
                 </div>
                 <div className="pt-2">
-                  <Badge className={badge.cls}>{badge.label}</Badge>
+                  <Badge className={badge.cls}>{t(badge.vi, badge.en)}</Badge>
                 </div>
                 <CardDescription className="pt-1">{agent.role}</CardDescription>
               </CardHeader>
@@ -134,7 +187,7 @@ export default function AgentsPage() {
                 <div>
                   <p className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 mb-1">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Năng lực được phép
+                    {t("Năng lực được phép", "Allowed Capabilities")}
                   </p>
                   <ul className="list-disc pl-4 space-y-0.5 text-slate-600 dark:text-slate-400">
                     {agent.capabilities.map((c) => (
@@ -146,7 +199,7 @@ export default function AgentsPage() {
                 <div>
                   <p className="font-semibold text-red-700 dark:text-red-400 flex items-center gap-1 mb-1">
                     <Lock className="h-3.5 w-3.5" />
-                    Giới hạn & Rào chắn bắt buộc
+                    {t("Giới hạn & Rào chắn bắt buộc", "Mandatory Guardrails & Restrictions")}
                   </p>
                   <ul className="list-disc pl-4 space-y-0.5 text-slate-600 dark:text-slate-400">
                     {agent.restrictions.map((r) => (
@@ -163,22 +216,22 @@ export default function AgentsPage() {
 
                 <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
                   <p className="font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Công việc đang phối hợp ({assignedTasks.length})
+                    {t(`Công việc đang phối hợp (${assignedTasks.length})`, `Assigned Tasks (${assignedTasks.length})`)}
                   </p>
                   {assignedTasks.length === 0 ? (
-                    <p className="text-slate-400">Chưa gán công việc nào.</p>
+                    <p className="text-slate-400">{t("Chưa gán công việc nào.", "No assigned tasks yet.")}</p>
                   ) : (
                     <ul className="space-y-1">
-                      {assignedTasks.map((t) => (
+                      {assignedTasks.map((task) => (
                         <li
-                          key={t.id}
+                          key={task.id}
                           className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-2 py-1 dark:border-slate-800"
                         >
                           <span className="truncate font-medium">
-                            {t.display_id}: {t.title}
+                            {task.display_id}: {task.title}
                           </span>
-                          <Badge className={STATUS_META[t.status].colorClass}>
-                            {t.status}
+                          <Badge className={STATUS_META[task.status].colorClass}>
+                            {getStatusLabel(task.status, locale)}
                           </Badge>
                         </li>
                       ))}
@@ -196,39 +249,42 @@ export default function AgentsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldAlert className="h-4 w-4 text-indigo-500" />
-            Mô hình phân quyền AI 3 cấp độ (Governance Baseline — Mục 12.4)
+            {t(
+              "Mô hình phân quyền AI 3 cấp độ (Governance Baseline — Mục 12.4)",
+              "3-Tier AI Permission Model (Governance Baseline)",
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 dark:border-emerald-900/60 dark:bg-emerald-950/30">
               <p className="font-bold text-emerald-800 dark:text-emerald-200">
-                CẤP 1 — Tự chủ trong phạm vi ủy quyền
+                {t("CẤP 1 — Tự chủ trong phạm vi ủy quyền", "LEVEL 1 — Autonomous Within Scope")}
               </p>
               <ul className="mt-2 list-disc pl-4 space-y-1 text-slate-700 dark:text-slate-300">
-                <li>Đọc thông tin được ủy quyền</li>
-                <li>Phân tích, tóm tắt, chuẩn bị bản nháp</li>
-                <li>Đề xuất ưu tiên và tạo báo cáo</li>
+                <li>{t("Đọc thông tin được ủy quyền", "Read authorized context")}</li>
+                <li>{t("Phân tích, tóm tắt, chuẩn bị bản nháp", "Analyze, summarize, prepare drafts")}</li>
+                <li>{t("Đề xuất ưu tiên và tạo báo cáo", "Suggest priorities & draft reports")}</li>
               </ul>
             </div>
             <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 dark:border-amber-900/60 dark:bg-amber-950/30">
               <p className="font-bold text-amber-800 dark:text-amber-200">
-                CẤP 2 — Bắt buộc Phê duyệt của Chủ sở hữu
+                {t("CẤP 2 — Bắt buộc Phê duyệt của Chủ sở hữu", "LEVEL 2 — Explicit Owner Approval Required")}
               </p>
               <ul className="mt-2 list-disc pl-4 space-y-1 text-slate-700 dark:text-slate-300">
-                <li>Gửi liên lạc ra bên ngoài, thay đổi quyền</li>
-                <li>Sửa bản ghi chính thức, di chuyển dữ liệu</li>
-                <li>Thay đổi tự động hóa, merge code, deploy Production</li>
+                <li>{t("Gửi liên lạc ra bên ngoài, thay đổi quyền", "External communications & permission changes")}</li>
+                <li>{t("Sửa bản ghi chính thức, di chuyển dữ liệu", "Official record writes & data migrations")}</li>
+                <li>{t("Thay đổi tự động hóa, merge code, deploy Production", "Automation changes, code merges, prod deploys")}</li>
               </ul>
             </div>
             <div className="rounded-xl border border-red-200 bg-red-50/50 p-3.5 dark:border-red-900/60 dark:bg-red-950/30">
               <p className="font-bold text-red-800 dark:text-red-200">
-                CẤP 3 — Cấm tuyệt đối hành động tự động
+                {t("CẤP 3 — Cấm tuyệt đối hành động tự động", "LEVEL 3 — Permanently Prohibited")}
               </p>
               <ul className="mt-2 list-disc pl-4 space-y-1 text-slate-700 dark:text-slate-300">
-                <li>Chuyển tiền, giao dịch crypto, ký hợp đồng</li>
-                <li>Đổi mật khẩu, leo thang đặc quyền</li>
-                <li>Xóa dữ liệu trọng yếu, tiết lộ thông tin RESTRICTED</li>
+                <li>{t("Chuyển tiền, giao dịch crypto, ký hợp đồng", "Money transfers, crypto trades, contract signing")}</li>
+                <li>{t("Đổi mật khẩu, leo thang đặc quyền", "Password changes & privilege escalation")}</li>
+                <li>{t("Xóa dữ liệu trọng yếu, tiết lộ thông tin RESTRICTED", "Deleting critical data or exposing RESTRICTED secrets")}</li>
               </ul>
             </div>
           </div>
@@ -238,25 +294,28 @@ export default function AgentsPage() {
       <Modal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
-        title={`Cấu hình bàn giao: ${editing?.name ?? ""}`}
-        description="Giai đoạn 1 MVP chỉ cho phép MANUAL_HANDOFF hoặc NOT_CONNECTED (BR-015)."
+        title={`${t("Cấu hình bàn giao", "Configure Handoff")}: ${editing?.name ?? ""}`}
+        description={t(
+          "Giai đoạn 1 MVP chỉ cho phép MANUAL_HANDOFF hoặc NOT_CONNECTED (BR-015).",
+          "Local-first MVP allows MANUAL_HANDOFF or NOT_CONNECTED only (BR-015).",
+        )}
       >
         <form onSubmit={handleSave} className="space-y-3">
           <div>
-            <Label>Trạng thái tích hợp</Label>
+            <Label>{t("Trạng thái tích hợp", "Integration Status")}</Label>
             <Select
               value={status}
               onChange={(e) =>
                 setStatus(e.target.value as AgentIntegrationStatus)
               }
             >
-              <option value="MANUAL_HANDOFF">MANUAL_HANDOFF (Bàn giao thủ công)</option>
-              <option value="NOT_CONNECTED">NOT_CONNECTED (Chưa kết nối)</option>
-              <option value="ERROR">ERROR (Lỗi)</option>
+              <option value="MANUAL_HANDOFF">{t("MANUAL_HANDOFF (Bàn giao thủ công)", "MANUAL_HANDOFF")}</option>
+              <option value="NOT_CONNECTED">{t("NOT_CONNECTED (Chưa kết nối)", "NOT_CONNECTED")}</option>
+              <option value="ERROR">{t("ERROR (Lỗi)", "ERROR")}</option>
             </Select>
           </div>
           <div>
-            <Label>Ghi chú quy trình bàn giao</Label>
+            <Label>{t("Ghi chú quy trình bàn giao", "Handoff Workflow Notes")}</Label>
             <Input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -264,9 +323,9 @@ export default function AgentsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setEditing(null)}>
-              Hủy
+              {t("Hủy", "Cancel")}
             </Button>
-            <Button type="submit">Lưu thay đổi</Button>
+            <Button type="submit">{t("Lưu thay đổi", "Save Changes")}</Button>
           </div>
         </form>
       </Modal>

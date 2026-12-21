@@ -1,5 +1,10 @@
 # Changelog
 
+## [4.4.0] — 2026-12-21
+### Added — Zero-Backend Power Workflows (`BL-007`, `BL-009`)
+- **Smart CSV Statement Importer (`/finance`, `BL-007`):** Added RFC-4180 CSV/TSV parser (`src/domain/rules/csvStatementRules.ts`), `FinanceRepository.importTransactionsBatch`, and `CsvStatementImporterModal` supporting Wise, Payoneer, Stripe/Polar, and Vietnamese bank statements (both signed `Amount` and split `Debit`/`Credit` columns), auto column mapping, currency-scoped minor-unit parsing, duplicate detection (`BR-010`, `BR-023`), 1-click sample template, and atomic import with `FINANCE_CSV_IMPORT` audit logging.
+- **Smart AI Output Importer & One-Click Context Briefing Prompt (`/agents` & `/inbox`, `BL-009`):** Added `src/domain/rules/aiBridgeRules.ts`, `AiBridgeRepository.applyApprovedProposals`, and `AiBridgePanel` enabling 1-click privacy-safe context prompts (3 presets: Daily/Weekly Briefing, Project Sprint Breakdown, Inbox & Risk Audit) plus a dual-strategy JSON + Markdown parser with duplicate flagging and explicit human approval before writing Tasks, Inbox items, or Approvals (`BR-014`, `BR-020`). Completed 100% EN/VI translation of `/agents`.
+
 ## [4.3.2] — 2026-12-21
 ### Fixed & Commercial Readiness (Group B — `BL-001`, `BL-003`, `BL-004`, `BL-006`)
 - **100% EN/VI Internationalization Across Core Workspace (`BL-001`):** Localized `AppShell`, `CommandPalette`, `/dashboard`, `/tasks`, `/kanban`, `/matrix`, `/focus`, `/inbox`, `/calendar`, `/finance`, `/reviews`, `/approvals`, `/data`, `/settings`, `TaskFormModal`, and `JiraIssueDrawer` (plus deterministic rule-based focus suggestion reasons in `taskRules.ts`).

@@ -210,4 +210,63 @@ test.describe("LifeOS Command v4.3 — Commercial SaaS & Core MVP E2E Flows", ()
     await page.getByRole("button", { name: /USD \(1\): \$500\.00/ }).click();
     await expect(page.getByText("$500.00").first()).toBeVisible();
   });
+
+  test("Group P1 (BL-007 + BL-009): Smart CSV Statement Importer & Smart AI Bridge (Prompt + Output Importer)", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Dùng thử với dữ liệu DEMO" }).click();
+    await expect(
+      page.getByRole("dialog", { name: /Chào mừng đến với LifeOS Command/ }),
+    ).toBeHidden();
+
+    // 1. BL-007: Smart CSV Statement Importer in /finance + duplicate re-import prevention
+    await page.goto("/finance");
+    await page.getByRole("button", { name: "Nhập CSV sao kê" }).click();
+    await expect(
+      page.getByRole("heading", { name: /Nhập sao kê CSV thông minh/ }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Nạp CSV mẫu" }).click();
+    await expect(page.getByText("3 / 3 Sẵn sàng nhập")).toBeVisible();
+    await page.getByRole("button", { name: "Nhập 3 giao dịch vào sổ" }).click();
+    await expect(page.getByText(/Đã nhập thành công \+3 giao dịch/)).toBeVisible();
+    await expect(page.getByText("Thanh toan khach hang SaaS thang 12")).toBeVisible();
+
+    // Re-open CSV importer with identical sample -> all 3 rows detected as duplicates!
+    await page.getByRole("button", { name: "Nhập CSV sao kê" }).click();
+    await page.getByRole("button", { name: "Nạp CSV mẫu" }).click();
+    await expect(page.getByText("0 / 0 Sẵn sàng nhập")).toBeVisible();
+    await expect(page.getByText("3 Trùng lặp (Bỏ qua)")).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Hủy", exact: true }).click();
+
+    // 2. BL-009: One-Click Context Briefing Prompt & Smart AI Output Importer in /agents
+    await page.goto("/agents");
+    await expect(page.getByRole("heading", { name: /Vận hành AI/ })).toBeVisible();
+    await expect(page.locator("#ai-prompt-preview")).toContainText("LifeOS Command — Context Briefing");
+    await expect(page.locator("#ai-prompt-preview")).toContainText("```json");
+
+    await page.getByRole("button", { name: /2\. Dán & Duyệt Output từ AI/ }).click();
+    await page.getByRole("button", { name: "Thử với phản hồi AI mẫu" }).click();
+    await expect(page.getByText("3 / 3 đã chọn")).toBeVisible();
+    await page.getByRole("button", { name: /Duyệt & Áp dụng 3 mục đã chọn/ }).click();
+    await expect(page.getByText(/\+1 Task, \+1 Inbox, \+1 Approval/)).toBeVisible();
+
+    // Verify staged Approval & Inbox items persisted
+    await page.goto("/approvals");
+    await expect(page.getByText("Kích hoạt webhook thanh toán Polar.sh trên môi trường thật")).toBeVisible();
+
+    // 3. BL-009 in /inbox: Paste Markdown checklist from external AI & approve into Task
+    await page.goto("/inbox");
+    await expect(page.getByText("Phác thảo bài giới thiệu sản phẩm trên cộng đồng Founder")).toBeVisible();
+    await page.getByRole("button", { name: "Dán Output từ AI" }).click();
+    await page.locator("#ai-raw-output").fill("- [ ] [P0] [Q1] [PROJECTS] Kiểm tra cấu hình DNS Production (2026-12-28)");
+    await page.getByRole("button", { name: "Phân tích đề xuất" }).click();
+    await expect(page.getByText("MARKDOWN", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /Duyệt & Áp dụng 1 mục đã chọn/ }).click();
+    await expect(page.getByText(/\+1 Task, \+0 Inbox, \+0 Approval/)).toBeVisible();
+
+    await page.goto("/tasks");
+    await expect(page.getByText("Kiểm tra cấu hình DNS Production")).toBeVisible();
+  });
 });
