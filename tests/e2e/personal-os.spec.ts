@@ -269,4 +269,87 @@ test.describe("LifeOS Command v4.3 — Commercial SaaS & Core MVP E2E Flows", ()
     await page.goto("/tasks");
     await expect(page.getByText("Kiểm tra cấu hình DNS Production")).toBeVisible();
   });
+
+  test("Operate Productivity UX (v4.5): Keyboard Spotlight, G-Chords, Sidebar Rail, Quick Capture, Undo Toast, Collapsible Banners & Mobile Dock", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Dùng thử với dữ liệu DEMO" }).click();
+    await expect(
+      page.getByRole("dialog", { name: /Chào mừng đến với LifeOS Command/ }),
+    ).toBeHidden();
+
+    // 1. Dashboard Inline Quick Capture directly into Task Registry
+    await page.getByRole("button", { name: "Công việc", exact: true }).click();
+    const quickInput = page.getByLabel("Thanh ghi nhanh Command Center");
+    await quickInput.fill("Kiểm tra năng suất bàn phím v4.5");
+    await quickInput.press("Enter");
+    await expect(page.getByText(/Đã tạo nhanh/)).toBeVisible();
+
+    // 2. Clickable KPI Card deep-links to /tasks?quick=OVERDUE
+    await page.getByRole("link", { name: /Quá hạn/ }).click();
+    await expect(page).toHaveURL(/\/tasks\?quick=OVERDUE/);
+    await expect(page.getByRole("heading", { name: /Sổ Công việc/ })).toBeVisible();
+    await page.getByRole("button", { name: "Bỏ lọc nhanh" }).click();
+    const taskTitleBtn = page.getByRole("button", {
+      name: "Kiểm tra năng suất bàn phím v4.5",
+      exact: true,
+    });
+    await expect(taskTitleBtn).toBeVisible();
+
+    // 3. Tasks Table Density Toggle + Single Archive with 1-click Undo Toast
+    await page.getByRole("button", { name: "Chuyển mật độ hiển thị bảng" }).click();
+    await expect(page.getByRole("button", { name: "Chuyển mật độ hiển thị bảng" })).toContainText("Gọn");
+
+    const targetRow = page.locator("tr", { hasText: "Kiểm tra năng suất bàn phím v4.5" });
+    await targetRow.getByRole("button", { name: /Lưu trữ/ }).click();
+    await expect(taskTitleBtn).toHaveCount(0);
+    await page.getByRole("button", { name: "Hoàn tác", exact: true }).click();
+    await expect(taskTitleBtn).toBeVisible();
+
+    // 4. Global Keyboard Shortcuts: ? cheatsheet, [ sidebar collapse, G + K chord navigation
+    await page.locator("body").click({ position: { x: 10, y: 10 } });
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog", { name: /Phím tắt Năng suất/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: /Phím tắt Năng suất/ })).toBeHidden();
+
+    await page.keyboard.press("[");
+    await expect(page.getByRole("button", { name: "Mở rộng thanh điều hướng" })).toBeVisible();
+    await page.keyboard.press("[");
+    await expect(page.getByRole("button", { name: "Thu gọn thanh điều hướng" })).toBeVisible();
+
+    await page.keyboard.press("g");
+    await page.keyboard.press("k");
+    await expect(page).toHaveURL(/\/kanban/);
+
+    // 5. Keyboard-first Spotlight: open with /, type query, ArrowDown + Enter to capture or inspect task
+    await page.keyboard.press("/");
+    const spotlightDialog = page.getByRole("dialog", { name: /Spotlight/ });
+    const spotlightInput = spotlightDialog.getByRole("combobox");
+    await expect(spotlightInput).toBeVisible();
+    await spotlightInput.fill("Kiểm tra năng suất bàn phím v4.5");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Chi tiết thuộc tính (Details)")).toBeVisible();
+    await page.getByRole("button", { name: "Đóng bảng chi tiết" }).click();
+
+    // 6. Collapsible Governance Banner on /finance persists across reload
+    await page.goto("/finance");
+    await page.getByRole("button", { name: "Thu gọn thông báo" }).click();
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Ranh giới quản trị sổ tài chính/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+
+    // 7. Mobile Bottom Dock at 390x844
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/dashboard");
+    const mobileDock = page.getByRole("navigation", { name: "Thanh điều hướng nhanh di động" });
+    await expect(mobileDock).toBeVisible();
+    await mobileDock.getByRole("link", { name: "Tài chính" }).click();
+    await expect(page).toHaveURL(/\/finance/);
+  });
 });

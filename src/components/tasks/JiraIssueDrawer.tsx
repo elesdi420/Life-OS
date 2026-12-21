@@ -94,7 +94,7 @@ export function IssueKeyBadge({
           toast.success(`Copied ${displayId}`);
         })
       }
-      className="inline-flex items-center gap-1 rounded-md bg-slate-900/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 hover:bg-[#007AFF]/12 hover:text-[#007AFF] dark:bg-white/[0.08] dark:text-slate-300 dark:hover:text-[#66B2FF] transition-colors cursor-pointer"
+      className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md bg-slate-900/[0.05] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 hover:bg-[#007AFF]/12 hover:text-[#007AFF] dark:bg-white/[0.08] dark:text-slate-300 dark:hover:text-[#66B2FF] transition-colors cursor-pointer"
       title={displayId}
     >
       {displayId}
@@ -262,9 +262,20 @@ export function JiraIssueDrawer({
               variant="ghost"
               className="h-7.5 w-7.5"
               onClick={async () => {
-                await TaskRepository.archive(task.id);
-                toast.success(t(`Đã lưu trữ ${task.display_id}.`, `Archived ${task.display_id}.`));
+                const archivedId = task.id;
+                const archivedCode = task.display_id;
+                await TaskRepository.archive(archivedId);
                 onClose();
+                toast.success(t(`Đã lưu trữ ${archivedCode}.`, `Archived ${archivedCode}.`), {
+                  action: {
+                    label: t("Hoàn tác", "Undo"),
+                    onClick: () => {
+                      void TaskRepository.restore(archivedId).then(() =>
+                        toast.success(t(`Đã khôi phục ${archivedCode}.`, `Restored ${archivedCode}.`)),
+                      );
+                    },
+                  },
+                });
               }}
               aria-label={t("Lưu trữ công việc", "Archive task")}
               title={t("Lưu trữ (Xóa mềm)", "Archive (Soft Delete)")}
@@ -290,7 +301,17 @@ export function JiraIssueDrawer({
             </AlertBanner>
           )}
 
-          <form key={`${task.id}-${task.revision}`} onSubmit={handleSaveDetails} className="space-y-4">
+          <form
+            key={`${task.id}-${task.revision}`}
+            onSubmit={handleSaveDetails}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                e.currentTarget.requestSubmit();
+              }
+            }}
+            className="space-y-4"
+          >
             <div>
               <Label htmlFor="jira-title">{t("Tiêu đề công việc", "Task Title")}</Label>
               <Input
@@ -346,7 +367,10 @@ export function JiraIssueDrawer({
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-2">
+              <span className="hidden sm:inline text-[11px] text-slate-400">
+                {t("Mẹo: Nhấn ⌘↵ hoặc Ctrl+Enter để lưu nhanh", "Tip: Press ⌘↵ or Ctrl+Enter to save")}
+              </span>
               <Button type="submit" size="sm">
                 <Save className="h-3.5 w-3.5" />
                 {t("Lưu nội dung & bằng chứng", "Save Details & Evidence")}

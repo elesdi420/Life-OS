@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Clock,
   Edit3,
+  Play,
   Plus,
   Sparkles,
   Target,
@@ -25,7 +26,7 @@ import {
   suggestDailyFocusTasks,
 } from "@/domain/rules/taskRules";
 import { resolveAppLocale, tr } from "@/lib/i18n";
-import { DailyFocusRepository } from "@/lib/repositories";
+import { DailyFocusRepository, TaskRepository } from "@/lib/repositories";
 import {
   useDailyFocus,
   useTasks,
@@ -250,6 +251,23 @@ export default function DailyFocusPage() {
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    {task.status === "NEW" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          try {
+                            await TaskRepository.updateStatus(task.id, "IN_PROGRESS");
+                            toast.success(t(`Đã bắt đầu ${task.display_id}.`, `Started ${task.display_id}.`));
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : t("Không thể cập nhật.", "Could not update."));
+                          }
+                        }}
+                      >
+                        <Play className="h-3.5 w-3.5 text-[#007AFF]" />
+                        {t("Bắt đầu", "Start")}
+                      </Button>
+                    )}
                     <Button
                       size="icon"
                       variant="ghost"
@@ -284,8 +302,18 @@ export default function DailyFocusPage() {
                       size="icon"
                       variant="ghost"
                       onClick={async () => {
+                        const removedTaskId = task.id;
                         await DailyFocusRepository.removeFocusTask(entry.id);
-                        toast.success(t("Đã gỡ khỏi Trọng tâm hôm nay.", "Removed from Daily Focus."));
+                        toast.success(t("Đã gỡ khỏi Trọng tâm hôm nay.", "Removed from Daily Focus."), {
+                          action: {
+                            label: t("Hoàn tác", "Undo"),
+                            onClick: () => {
+                              void DailyFocusRepository.addFocusTask(todayKey, removedTaskId, true).then(() =>
+                                toast.success(t("Đã khôi phục vào Trọng tâm.", "Restored to Daily Focus.")),
+                              );
+                            },
+                          },
+                        });
                       }}
                       aria-label={t("Gỡ khỏi trọng tâm", "Remove from focus")}
                     >

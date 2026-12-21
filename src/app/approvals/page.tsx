@@ -171,6 +171,7 @@ export default function ApprovalsPage() {
 
       <AlertBanner
         tone="warning"
+        collapsibleKey="approvals-hitl"
         title={t("Nguyên tắc kiểm soát con người (Human-in-the-loop)", "Human-in-the-Loop Control")}
       >
         {locale === "en" ? (

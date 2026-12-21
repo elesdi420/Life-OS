@@ -175,6 +175,7 @@ export default function DataManagementPage() {
 
       <AlertBanner
         tone="info"
+        collapsibleKey="data-integrity"
         title={t("Bảo vệ toàn vẹn dữ liệu khi nhập", "Import Integrity Protection")}
       >
         {t(

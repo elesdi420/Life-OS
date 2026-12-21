@@ -8,12 +8,16 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Inbox,
+  Play,
   Plus,
   ShieldCheck,
   Target,
   Wallet,
   Activity,
+  CheckSquare,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
   BarChart,
   Bar,
@@ -38,6 +42,7 @@ import {
   MODULE_META,
   QUADRANT_META,
 } from "@/domain/rules/taskRules";
+import { InboxRepository, TaskRepository } from "@/lib/repositories";
 import { calculateFinanceSummary } from "@/domain/rules/financeRules";
 import { resolveAppLocale, tr } from "@/lib/i18n";
 import {
@@ -58,6 +63,7 @@ import {
   CardTitle,
   DemoBadge,
   EmptyState,
+  Input,
 } from "@/components/ui/primitives";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import {
@@ -78,6 +84,9 @@ export default function DashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<ReturnType<typeof useTasks>[number] | null>(null);
+  const [quickMode, setQuickMode] = useState<"inbox" | "task">("inbox");
+  const [quickText, setQuickText] = useState("");
+  const [quickBusy, setQuickBusy] = useState(false);
 
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
@@ -162,8 +171,38 @@ export default function DashboardPage() {
     [taskMetrics.quadrants, locale],
   );
 
+  const handleQuickCapture = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = quickText.trim();
+    if (clean.length < 2 || quickBusy) return;
+    setQuickBusy(true);
+    try {
+      if (quickMode === "inbox") {
+        await InboxRepository.create({
+          title: clean,
+          source_type: "MANUAL",
+          source_reference: "Command Center",
+          is_demo: false,
+        });
+        toast.success(t(`Đã ghi vào Inbox: "${clean}"`, `Captured to Inbox: "${clean}"`));
+      } else {
+        const created = await TaskRepository.create({
+          title: clean,
+          module: profile?.preferences.default_task_module ?? "COMMAND",
+          priority: profile?.preferences.default_task_priority ?? "P2",
+        });
+        toast.success(t(`Đã tạo nhanh ${created.display_id}: ${created.title}`, `Quick-created ${created.display_id}: ${created.title}`));
+      }
+      setQuickText("");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("Không thể ghi nhanh.", "Quick capture failed."));
+    } finally {
+      setQuickBusy(false);
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -176,107 +215,178 @@ export default function DashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <Link href="/focus">
-            <Button variant="outline">
+            <Button variant="outline" size="sm">
               <Target className="h-4 w-4" />
               {tr(locale, "Trọng tâm hôm nay", "Daily Focus")}
             </Button>
           </Link>
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
             {tr(locale, "Tạo công việc", "New Task")}
           </Button>
         </div>
       </div>
 
-      {/* KPI Strip (FR-001) */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>{t("Công việc đang mở", "Open Tasks")}</span>
-              <Clock className="h-4 w-4 text-indigo-500" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-              {taskMetrics.openCount}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {t("Tổng đang hoạt động:", "Total active:")} {taskMetrics.activeCount}
-            </p>
-          </CardContent>
-        </Card>
+      {/* Zero-Friction Inline Quick Capture Bar */}
+      <form
+        onSubmit={handleQuickCapture}
+        className="tahoe-glass flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-2xl p-2"
+      >
+        <div className="tahoe-segmented inline-flex items-center rounded-full p-0.5 text-xs shrink-0">
+          <button
+            type="button"
+            onClick={() => setQuickMode("inbox")}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-all cursor-pointer ${
+              quickMode === "inbox"
+                ? "bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            <Inbox className="h-3.5 w-3.5 text-[#007AFF]" />
+            Inbox
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuickMode("task")}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition-all cursor-pointer ${
+              quickMode === "task"
+                ? "bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            <CheckSquare className="h-3.5 w-3.5 text-[#34C759]" />
+            {t("Công việc", "Task")}
+          </button>
+        </div>
 
-        <Card className={taskMetrics.overdueCount > 0 ? "border-red-300 dark:border-red-900/70" : ""}>
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>{t("Quá hạn", "Overdue")}</span>
-              <AlertCircle
-                className={`h-4 w-4 ${taskMetrics.overdueCount > 0 ? "text-red-500" : "text-slate-400"}`}
-              />
-            </div>
-            <p
-              className={`mt-2 text-2xl font-bold tabular-nums ${
-                taskMetrics.overdueCount > 0
-                  ? "text-red-600 dark:text-red-400"
-                  : "text-slate-900 dark:text-slate-100"
-              }`}
-            >
-              {taskMetrics.overdueCount}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {t("Không tính DONE / Hủy / Lưu trữ", "Excludes DONE / Cancelled / Archived")}
-            </p>
-          </CardContent>
-        </Card>
+        <Input
+          value={quickText}
+          onChange={(e) => setQuickText(e.target.value)}
+          placeholder={
+            quickMode === "inbox"
+              ? t(
+                  "Ghi nhanh ý tưởng, việc cần nhớ vào Inbox rồi nhấn Enter...",
+                  "Capture a thought, note, or follow-up to Inbox and press Enter...",
+                )
+              : t(
+                  "Nhập tiêu đề công việc mới rồi nhấn Enter để thêm thẳng vào Sổ việc...",
+                  "Type a new task title and press Enter to add straight to Task Registry...",
+                )
+          }
+          aria-label={t("Thanh ghi nhanh Command Center", "Command Center quick capture")}
+          className="h-8.5 flex-1 min-w-[200px] border-0 bg-transparent shadow-none focus:ring-0"
+        />
 
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>{t("Đến hạn hôm nay", "Due Today")}</span>
-              <CalendarClock className="h-4 w-4 text-amber-500" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-              {taskMetrics.dueTodayCount}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {t("Theo múi giờ", "Timezone:")} {timezone}
-            </p>
-          </CardContent>
-        </Card>
+        <Button type="submit" size="sm" disabled={quickText.trim().length < 2 || quickBusy}>
+          <Plus className="h-3.5 w-3.5" />
+          {quickMode === "inbox" ? t("Ghi Inbox", "Capture") : t("Thêm việc", "Add Task")}
+        </Button>
+      </form>
 
-        <Card className={pendingApprovals.length > 0 ? "border-amber-300 dark:border-amber-900/70" : ""}>
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>{t("Chờ phê duyệt", "Pending Approvals")}</span>
-              <ShieldCheck className="h-4 w-4 text-amber-500" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-              {pendingApprovals.length}
-            </p>
-            <Link
-              href="/approvals"
-              className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:underline dark:text-indigo-400"
-            >
-              {t("Mở Trung tâm Phê duyệt →", "Open Approval Center →")}
-            </Link>
-          </CardContent>
-        </Card>
+      {/* Clickable Deep-Link KPI Strip (FR-001) */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
+        <Link href="/tasks" className="block group">
+          <Card className="h-full hover:border-[#007AFF]/45 transition-colors">
+            <CardContent className="p-3 sm:p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>{t("Công việc đang mở", "Open Tasks")}</span>
+                <Clock className="h-4 w-4 text-indigo-500" />
+              </div>
+              <p className="mt-1.5 sm:mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 group-hover:text-[#007AFF] transition-colors">
+                {taskMetrics.openCount}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {t("Tổng đang hoạt động:", "Total active:")} {taskMetrics.activeCount}
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="col-span-2 lg:col-span-1">
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>{t("Tỷ lệ hoàn thành", "Completion Rate")}</span>
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            </div>
-            <p className="mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
-              {taskMetrics.completionRate !== null
-                ? `${taskMetrics.completionRate}%`
-                : t("Chưa có dữ liệu", "No data")}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {t("Đã xong:", "Completed:")} {taskMetrics.doneCount} {t("công việc", "tasks")}
-            </p>
-          </CardContent>
-        </Card>
+        <Link href="/tasks?quick=OVERDUE" className="block group">
+          <Card
+            className={`h-full hover:border-[#FF3B30]/55 transition-colors ${
+              taskMetrics.overdueCount > 0 ? "border-red-300 dark:border-red-900/70" : ""
+            }`}
+          >
+            <CardContent className="p-3 sm:p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>{t("Quá hạn", "Overdue")}</span>
+                <AlertCircle
+                  className={`h-4 w-4 ${taskMetrics.overdueCount > 0 ? "text-red-500" : "text-slate-400"}`}
+                />
+              </div>
+              <p
+                className={`mt-1.5 sm:mt-2 text-2xl font-bold tabular-nums ${
+                  taskMetrics.overdueCount > 0
+                    ? "text-red-600 dark:text-red-400"
+                    : "text-slate-900 dark:text-slate-100"
+                }`}
+              >
+                {taskMetrics.overdueCount}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {t("Nhấn để lọc việc quá hạn →", "Click to filter overdue →")}
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/tasks?quick=DUE_TODAY" className="block group">
+          <Card className="h-full hover:border-amber-400/60 transition-colors">
+            <CardContent className="p-3 sm:p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>{t("Đến hạn hôm nay", "Due Today")}</span>
+                <CalendarClock className="h-4 w-4 text-amber-500" />
+              </div>
+              <p className="mt-1.5 sm:mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                {taskMetrics.dueTodayCount}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {t("Theo múi giờ", "Timezone:")} {timezone}
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/approvals" className="block group">
+          <Card
+            className={`h-full hover:border-amber-400/60 transition-colors ${
+              pendingApprovals.length > 0 ? "border-amber-300 dark:border-amber-900/70" : ""
+            }`}
+          >
+            <CardContent className="p-3 sm:p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>{t("Chờ phê duyệt", "Pending Approvals")}</span>
+                <ShieldCheck className="h-4 w-4 text-amber-500" />
+              </div>
+              <p className="mt-1.5 sm:mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                {pendingApprovals.length}
+              </p>
+              <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[#007AFF] group-hover:underline dark:text-[#66B2FF]">
+                {t("Mở Trung tâm Phê duyệt →", "Open Approval Center →")}
+              </span>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/tasks?status=DONE" className="block group col-span-2 lg:col-span-1">
+          <Card className="h-full hover:border-emerald-400/60 transition-colors">
+            <CardContent className="p-3 sm:p-4">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <span>{t("Tỷ lệ hoàn thành", "Completion Rate")}</span>
+                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              </div>
+              <p className="mt-1.5 sm:mt-2 text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                {taskMetrics.completionRate !== null
+                  ? `${taskMetrics.completionRate}%`
+                  : t("Chưa có dữ liệu", "No data")}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {t("Đã xong:", "Completed:")} {taskMetrics.doneCount} {t("công việc", "tasks")}
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       {/* Middle Grid: Daily Focus + Finance Summary */}
@@ -319,9 +429,9 @@ export default function DashboardPage() {
                 {focusTasks.map(({ entry, task }) => (
                   <div
                     key={entry.id}
-                    className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-900/[0.08] bg-white/60 p-3.5 backdrop-blur-md hover:border-[#007AFF]/40 transition-colors dark:border-white/[0.09] dark:bg-white/[0.04]"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-900/[0.08] bg-white/60 p-3.5 backdrop-blur-md hover:border-[#007AFF]/40 transition-colors dark:border-white/[0.09] dark:bg-white/[0.04]"
                   >
-                    <div className="flex items-start gap-3 min-w-0">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#007AFF] text-xs font-bold text-white shadow-[0_2px_6px_rgba(0,122,255,0.28)]">
                         #{entry.rank}
                       </span>
@@ -348,18 +458,37 @@ export default function DashboardPage() {
                         )}
                       </div>
                     </div>
-                    <div className="text-right text-xs text-slate-500 shrink-0">
-                      <div>
-                        {t("Hạn:", "Due:")}{" "}
-                        <span className="font-medium text-slate-700 dark:text-slate-300">
-                          {formatDateDisplay(task.due_at, { timezone, dateFormat, locale: profile?.locale })}
-                        </span>
-                      </div>
-                      {task.estimated_minutes !== null && (
-                        <div className="mt-0.5 tabular-nums">
-                          {t("Ước tính:", "Est:")} {task.estimated_minutes} {t("phút", "min")}
-                        </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {task.status === "NEW" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              await TaskRepository.updateStatus(task.id, "IN_PROGRESS");
+                              toast.success(t(`Đã bắt đầu ${task.display_id}.`, `Started ${task.display_id}.`));
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : t("Không thể cập nhật.", "Could not update."));
+                            }
+                          }}
+                        >
+                          <Play className="h-3 w-3 text-[#007AFF]" />
+                          {t("Bắt đầu", "Start")}
+                        </Button>
                       )}
+                      <div className="text-right text-xs text-slate-500">
+                        <div className="whitespace-nowrap">
+                          {t("Hạn:", "Due:")}{" "}
+                          <span className="font-medium text-slate-700 dark:text-slate-300 tabular-nums">
+                            {formatDateDisplay(task.due_at, { timezone, dateFormat, locale: profile?.locale })}
+                          </span>
+                        </div>
+                        {task.estimated_minutes !== null && (
+                          <div className="mt-0.5 tabular-nums whitespace-nowrap">
+                            {t("Ước tính:", "Est:")} {task.estimated_minutes} {t("phút", "min")}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}

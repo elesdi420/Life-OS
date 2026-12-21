@@ -54,7 +54,11 @@ export default function ActivityLogPage() {
         </p>
       </div>
 
-      <AlertBanner tone="warning" title="Giới hạn nhật ký cục bộ (Local-First MVP)">
+      <AlertBanner
+        tone="warning"
+        collapsibleKey="activity-local-limit"
+        title="Giới hạn nhật ký cục bộ (Local-First MVP)"
+      >
         Nhật ký hoạt động chỉ cho phép ghi nối tiếp (append-only) qua luồng ứng dụng. Tuy nhiên, lưu trữ trình duyệt cục bộ không có khả năng chống giả mạo cấp máy chủ — tính toàn vẹn kiểm toán mức Production sẽ được bổ sung qua PostgreSQL & RLS ở Giai đoạn 2.
       </AlertBanner>
 

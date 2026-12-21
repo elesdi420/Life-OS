@@ -16,6 +16,7 @@ import {
   Edit3,
   Plus,
   RotateCcw,
+  Rows3,
   Search,
   ShieldAlert,
   Target,
@@ -42,8 +43,10 @@ import {
   STATUS_META,
 } from "@/domain/rules/taskRules";
 import { resolveAppLocale, tr } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { DailyFocusRepository, TaskRepository } from "@/lib/repositories";
 import { useTasks, useUserProfile } from "@/hooks/usePersonalOS";
+import { useLocalStorageValue } from "@/hooks/useLocalStorageState";
 import {
   DEFAULT_TIMEZONE,
   formatDateDisplay,
@@ -82,14 +85,32 @@ function TasksContent() {
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
   const todayKey = useMemo(() => getDateKeyInTimezone(new Date(), timezone), [timezone]);
 
+  const initialQuickParam = searchParams.get("quick") as QuickFilterKey | null;
+  const initialStatusParam = searchParams.get("status");
+  const validQuickKeys: QuickFilterKey[] = [
+    "OVERDUE",
+    "DUE_TODAY",
+    "HIGH_PRIORITY",
+    "NEEDS_APPROVAL",
+    "IN_PROGRESS",
+  ];
+
   const [search, setSearch] = useState(searchParams.get("q") ?? "");
   const [moduleFilter, setModuleFilter] = useState<string>(searchParams.get("module") ?? "ALL");
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatusParam ?? "ALL");
   const [priorityFilter, setPriorityFilter] = useState<string>("ALL");
   const [quadrantFilter, setQuadrantFilter] = useState<string>("ALL");
-  const [quickFilters, setQuickFilters] = useState<Set<QuickFilterKey>>(new Set());
+  const [quickFilters, setQuickFilters] = useState<Set<QuickFilterKey>>(
+    () => new Set(initialQuickParam && validQuickKeys.includes(initialQuickParam) ? [initialQuickParam] : []),
+  );
   const [showArchived, setShowArchived] = useState(false);
+  const [densityVal, setDensityVal] = useLocalStorageValue("pos-tasks-density", "comfortable");
+  const density: "comfortable" | "compact" = densityVal === "compact" ? "compact" : "comfortable";
   const [sorting, setSorting] = useState<SortingState>([]);
+
+  const toggleDensity = () => {
+    setDensityVal(density === "comfortable" ? "compact" : "comfortable");
+  };
 
   // Jira Multi-select Bulk Actions & Inline Quick-Create
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -187,12 +208,22 @@ function TasksContent() {
   };
 
   const handleBulkArchive = async () => {
-    const count = selectedIds.size;
-    for (const id of selectedIds) {
+    const ids = Array.from(selectedIds);
+    const count = ids.length;
+    for (const id of ids) {
       await TaskRepository.archive(id);
     }
     setSelectedIds(new Set());
-    toast.success(t(`Đã lưu trữ ${count} công việc.`, `Archived ${count} task(s).`));
+    toast.success(t(`Đã lưu trữ ${count} công việc.`, `Archived ${count} task(s).`), {
+      action: {
+        label: t("Hoàn tác", "Undo"),
+        onClick: () => {
+          void Promise.all(ids.map((id) => TaskRepository.restore(id))).then(() =>
+            toast.success(t(`Đã khôi phục ${count} công việc.`, `Restored ${count} task(s).`)),
+          );
+        },
+      },
+    });
   };
 
   const handleInlineCreate = async (e: React.FormEvent) => {
@@ -307,7 +338,7 @@ function TasksContent() {
       columnHelper.accessor("priority", {
         header: t("Ưu tiên", "Priority"),
         cell: (info) => (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold">
             <PriorityIcon priority={info.getValue()} />
             {info.getValue()}
           </span>
@@ -348,7 +379,7 @@ function TasksContent() {
           const overdue = isTaskOverdue(item, todayKey, timezone);
           return (
             <span
-              className={`text-xs tabular-nums ${
+              className={`whitespace-nowrap text-xs tabular-nums ${
                 overdue
                   ? "font-semibold text-[#FF3B30] dark:text-[#FF453A]"
                   : "text-slate-600 dark:text-slate-400"
@@ -413,8 +444,19 @@ function TasksContent() {
                   title={t("Lưu trữ (Xóa mềm)", "Archive (Soft Delete)")}
                   aria-label={t(`Lưu trữ ${item.display_id}`, `Archive ${item.display_id}`)}
                   onClick={async () => {
-                    await TaskRepository.archive(item.id);
-                    toast.success(t(`Đã lưu trữ ${item.display_id}.`, `Archived ${item.display_id}.`));
+                    const archivedId = item.id;
+                    const archivedCode = item.display_id;
+                    await TaskRepository.archive(archivedId);
+                    toast.success(t(`Đã lưu trữ ${archivedCode}.`, `Archived ${archivedCode}.`), {
+                      action: {
+                        label: t("Hoàn tác", "Undo"),
+                        onClick: () => {
+                          void TaskRepository.restore(archivedId).then(() =>
+                            toast.success(t(`Đã khôi phục ${archivedCode}.`, `Restored ${archivedCode}.`)),
+                          );
+                        },
+                      },
+                    });
                   }}
                 >
                   <Archive className="h-3.5 w-3.5 text-slate-500" />
@@ -549,10 +591,20 @@ function TasksContent() {
               )}
             </div>
 
-            <div className="flex items-center gap-3 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
               <span className="tabular-nums">
                 <strong>{filteredTasks.length}</strong> {t("công việc", "tasks")}
               </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={toggleDensity}
+                aria-label={t("Chuyển mật độ hiển thị bảng", "Toggle table density")}
+                title={t("Chuyển giữa chế độ Gọn / Thoáng", "Switch between Compact & Comfortable rows")}
+              >
+                <Rows3 className="h-3.5 w-3.5 text-[#007AFF]" />
+                {density === "compact" ? t("Gọn", "Compact") : t("Thoáng", "Comfy")}
+              </Button>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -626,16 +678,16 @@ function TasksContent() {
               />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[68vh]">
               <table className="w-full text-left border-collapse">
-                <thead>
+                <thead className="sticky top-0 z-10 backdrop-blur-md">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr
                       key={headerGroup.id}
-                      className="border-b border-slate-900/[0.07] bg-slate-900/[0.025] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-400"
+                      className="border-b border-slate-900/[0.07] bg-white/85 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-white/[0.08] dark:bg-slate-900/90 dark:text-slate-400"
                     >
                       {headerGroup.headers.map((header) => (
-                        <th key={header.id} className="px-3.5 py-3 whitespace-nowrap">
+                        <th key={header.id} className="px-3 py-2.5 whitespace-nowrap">
                           {header.isPlaceholder ? null : header.column.getCanSort() ? (
                             <button
                               type="button"
@@ -664,7 +716,13 @@ function TasksContent() {
                       }`}
                     >
                       {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id} className="px-3.5 py-2.5 align-middle">
+                        <td
+                          key={cell.id}
+                          className={cn(
+                            "px-3 align-middle",
+                            density === "compact" ? "py-1.5" : "py-2.5",
+                          )}
+                        >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>
                       ))}

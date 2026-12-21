@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Archive,
   ArrowLeftRight,
@@ -117,13 +118,15 @@ type ActiveModal =
   | { kind: "subscription"; editing?: ModuleEntry }
   | { kind: "csv" };
 
-export default function FinancePage() {
+function FinanceContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const profile = useUserProfile();
   const { accounts, categories, transactions, budgets, debts, goals } =
     useFinanceData();
   const lifeEntries = useModuleEntries("LIFE");
 
-  const locale = resolveAppLocale(profile?.locale);
+  const locale = useMemo(() => resolveAppLocale(profile?.locale), [profile?.locale]);
   const t = (vi: string, en: string) => tr(locale, vi, en);
   const timezone = profile?.timezone ?? DEFAULT_TIMEZONE;
   const dateFormat = profile?.preferences.date_format ?? "DD/MM/YYYY";
@@ -233,6 +236,31 @@ export default function FinancePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [summary, locale],
   );
+
+  const actionParam = searchParams.get("action");
+  const handledActionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!actionParam || activeAccounts.length === 0) return;
+    if (handledActionRef.current === actionParam) return;
+    handledActionRef.current = actionParam;
+    const defaultAccId =
+      activeAccounts.find((a) => (a.currency || "VND").toUpperCase() === currency)?.id ??
+      activeAccounts[0]?.id ??
+      "";
+    const timer = window.setTimeout(() => {
+      if (actionParam === "tx") {
+        setTxTypeUI("EXPENSE");
+        setTxAccountIdUI(defaultAccId);
+        setModal({ kind: "tx" });
+        router.replace("/finance", { scroll: false });
+      } else if (actionParam === "csv") {
+        setModal({ kind: "csv" });
+        router.replace("/finance", { scroll: false });
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [actionParam, activeAccounts, currency, router]);
 
   const openTxModal = (editing?: Transaction) => {
     setTxTypeUI(editing?.transaction_type ?? "EXPENSE");
@@ -610,6 +638,7 @@ export default function FinancePage() {
 
       <AlertBanner
         tone="warning"
+        collapsibleKey="finance-br022"
         title={t("Ranh giới quản trị sổ tài chính (BR-022)", "Financial Ledger Governance (BR-022)")}
       >
         {locale === "en" ? (
@@ -636,7 +665,7 @@ export default function FinancePage() {
             </p>
             <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
               {t("Thu dự kiến (không cộng số dư):", "Expected income (excluded from balance):")}{" "}
-              <strong>{formatVnd(summary.totalExpectedIncome, { currency, locale: profile?.locale })}</strong>
+              <strong className="whitespace-nowrap">{formatVnd(summary.totalExpectedIncome, { currency, locale: profile?.locale })}</strong>
             </p>
           </CardContent>
         </Card>
@@ -653,11 +682,11 @@ export default function FinancePage() {
             <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
               {t("Dòng tiền ròng:", "Net cash flow:")}{" "}
               <strong
-                className={
+                className={`whitespace-nowrap ${
                   summary.netCashFlow >= 0
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-red-600 dark:text-red-400"
-                }
+                }`}
               >
                 {formatVnd(summary.netCashFlow, { currency, locale: profile?.locale, showSign: true })}
               </strong>
@@ -680,9 +709,9 @@ export default function FinancePage() {
             </p>
             <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
               {t("Tổng ghi nhận:", "Recorded:")}{" "}
-              {formatVnd(summary.totalRecordedBalance, { currency, locale: profile?.locale, fallback: "—" })} •{" "}
+              <span className="whitespace-nowrap">{formatVnd(summary.totalRecordedBalance, { currency, locale: profile?.locale, fallback: "—" })}</span> •{" "}
               {t("Dự phòng:", "Reserved:")}{" "}
-              {formatVnd(summary.totalReservedFunds, { currency, locale: profile?.locale, fallback: "—" })}
+              <span className="whitespace-nowrap">{formatVnd(summary.totalReservedFunds, { currency, locale: profile?.locale, fallback: "—" })}</span>
             </p>
           </CardContent>
         </Card>
@@ -799,12 +828,11 @@ export default function FinancePage() {
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-900/[0.07] bg-slate-900/[0.025] text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-slate-400">
-                        <th className="px-4 py-2.5">{t("Ngày", "Date")}</th>
-                        <th className="px-4 py-2.5">{t("Mô tả & Tài khoản", "Description & Account")}</th>
-                        <th className="px-4 py-2.5">{t("Loại", "Type")}</th>
-                        <th className="px-4 py-2.5">{t("Trạng thái", "Status")}</th>
-                        <th className="px-4 py-2.5 text-right">{t(`Số tiền (${currency})`, `Amount (${currency})`)}</th>
-                        <th className="px-4 py-2.5 text-right">{t("Thao tác", "Actions")}</th>
+                        <th className="px-2.5 py-2.5 whitespace-nowrap">{t("Ngày", "Date")}</th>
+                        <th className="px-2.5 py-2.5">{t("Mô tả & Tài khoản", "Description & Account")}</th>
+                        <th className="px-2.5 py-2.5 whitespace-nowrap">{t("Loại / Trạng thái", "Type / Status")}</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">{t(`Số tiền (${currency})`, `Amount (${currency})`)}</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">{t("Thao tác", "Actions")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -817,54 +845,54 @@ export default function FinancePage() {
                         const catName = tx.category_id ? categoryNameMap.get(tx.category_id) : null;
                         return (
                           <tr key={tx.id} className="hover:bg-white/60 dark:hover:bg-white/[0.04] transition-colors">
-                            <td className="px-4 py-2.5 whitespace-nowrap tabular-nums text-slate-500">
+                            <td className="px-2.5 py-2.5 whitespace-nowrap tabular-nums text-slate-500">
                               {formatDateDisplay(tx.transaction_date, { timezone, dateFormat, locale: profile?.locale })}
                             </td>
-                            <td className="px-4 py-2.5">
+                            <td className="px-2.5 py-2.5 max-w-[250px]">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                <span className="font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                                   {tx.description}
                                 </span>
                                 {tx.is_demo && <DemoBadge />}
                               </div>
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-[11px] text-slate-500 truncate">
                                 {srcName}
                                 {dstName ? ` → ${dstName}` : ""}
                                 {catName ? ` • ${catName}` : ""}
                               </p>
                             </td>
-                            <td className="px-4 py-2.5">
-                              <Badge
-                                className={
-                                  tx.transaction_type === "INCOME"
-                                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                            <td className="px-2.5 py-2.5 whitespace-nowrap">
+                              <div className="flex flex-col items-start gap-1">
+                                <Badge
+                                  className={
+                                    tx.transaction_type === "INCOME"
+                                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                                      : tx.transaction_type === "EXPENSE"
+                                        ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200"
+                                        : "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                                  }
+                                >
+                                  {tx.transaction_type === "INCOME"
+                                    ? t("Thu nhập", "Income")
                                     : tx.transaction_type === "EXPENSE"
-                                      ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200"
-                                      : "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
-                                }
-                              >
-                                {tx.transaction_type === "INCOME"
-                                  ? t("Thu nhập", "Income")
-                                  : tx.transaction_type === "EXPENSE"
-                                    ? t("Chi tiêu", "Expense")
-                                    : t("Chuyển nội bộ", "Transfer")}
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <Badge
-                                className={
-                                  tx.status === "CONFIRMED"
-                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900"
-                                    : tx.status === "EXPECTED"
-                                      ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900"
-                                      : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                                }
-                              >
-                                {tx.status}
-                              </Badge>
+                                      ? t("Chi tiêu", "Expense")
+                                      : t("Chuyển nội bộ", "Transfer")}
+                                </Badge>
+                                <Badge
+                                  className={
+                                    tx.status === "CONFIRMED"
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900 text-[10px]"
+                                      : tx.status === "EXPECTED"
+                                        ? "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900 text-[10px]"
+                                        : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400 text-[10px]"
+                                  }
+                                >
+                                  {tx.status}
+                                </Badge>
+                              </div>
                             </td>
                             <td
-                              className={`px-4 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap ${
+                              className={`px-2.5 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap ${
                                 tx.status === "CANCELLED"
                                   ? "line-through text-slate-400"
                                   : tx.transaction_type === "INCOME"
@@ -877,7 +905,7 @@ export default function FinancePage() {
                               {tx.transaction_type === "INCOME" ? "+" : tx.transaction_type === "EXPENSE" ? "-" : ""}
                               {formatVnd(tx.amount, { currency: txCur, locale: profile?.locale })}
                             </td>
-                            <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                            <td className="px-2.5 py-2.5 text-right whitespace-nowrap space-x-1">
                               <Button
                                 size="icon"
                                 variant="ghost"
@@ -905,8 +933,18 @@ export default function FinancePage() {
                                   variant="ghost"
                                   className="text-red-600"
                                   onClick={async () => {
+                                    const prevStatus = tx.status;
                                     await FinanceRepository.updateTransactionStatus(tx.id, "CANCELLED");
-                                    toast.success(t("Đã hủy giao dịch.", "Transaction cancelled."));
+                                    toast.success(t("Đã hủy giao dịch.", "Transaction cancelled."), {
+                                      action: {
+                                        label: t("Hoàn tác", "Undo"),
+                                        onClick: () => {
+                                          void FinanceRepository.updateTransactionStatus(tx.id, prevStatus).then(() =>
+                                            toast.success(t("Đã hoàn tác giao dịch.", "Restored transaction.")),
+                                          );
+                                        },
+                                      },
+                                    });
                                   }}
                                 >
                                   {t("Hủy", "Cancel")}
@@ -2011,5 +2049,13 @@ export default function FinancePage() {
         dateFormat={dateFormat}
       />
     </div>
+  );
+}
+
+export default function FinancePage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading finance workspace...</div>}>
+      <FinanceContent />
+    </Suspense>
   );
 }

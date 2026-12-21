@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { X, AlertTriangle, Info, ShieldAlert, CheckCircle2 } from "lucide-react";
+import { X, AlertTriangle, Info, ShieldAlert, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLocalStorageValue } from "@/hooks/useLocalStorageState";
 
 const BUTTON_BASE =
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none";
@@ -120,7 +121,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium backdrop-blur-xs",
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium backdrop-blur-xs",
         className,
       )}
       {...props}
@@ -371,13 +372,27 @@ export function AlertBanner({
   children,
   action,
   className,
+  collapsibleKey,
+  compactLabel,
 }: {
   tone?: "info" | "warning" | "danger" | "success";
   title?: string;
   children: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
+  collapsibleKey?: string;
+  compactLabel?: string;
 }) {
+  const [collapsedVal, setCollapsedVal] = useLocalStorageValue(
+    collapsibleKey ? `pos-banner-collapsed:${collapsibleKey}` : undefined,
+    "0",
+  );
+  const collapsed = Boolean(collapsibleKey && collapsedVal === "1");
+
+  const toggleCollapsed = () => {
+    setCollapsedVal(collapsed ? "0" : "1");
+  };
+
   const styles = {
     info: "border-[#007AFF]/25 bg-[#007AFF]/[0.08] text-slate-900 dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/[0.14] dark:text-blue-50",
     warning:
@@ -402,6 +417,31 @@ export function AlertBanner({
           ? CheckCircle2
           : Info;
 
+  if (collapsibleKey && collapsed) {
+    return (
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-[11px] backdrop-blur-xl",
+          styles[tone],
+          className,
+        )}
+        role="status"
+      >
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          className="flex items-center gap-2 text-left font-medium hover:opacity-100 opacity-90 cursor-pointer min-w-0"
+          aria-expanded={false}
+        >
+          <Icon className={cn("h-3.5 w-3.5 shrink-0", iconColors[tone])} />
+          <span className="truncate">{compactLabel ?? title ?? "Thông tin quy tắc / Policy note"}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+        </button>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
@@ -411,14 +451,28 @@ export function AlertBanner({
       )}
       role="status"
     >
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-start gap-2.5 min-w-0">
         <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", iconColors[tone])} />
-        <div>
+        <div className="min-w-0">
           {title && <p className="font-semibold">{title}</p>}
           <div className="leading-relaxed opacity-90">{children}</div>
         </div>
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {action && <div>{action}</div>}
+        {collapsibleKey && (
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-full opacity-70 hover:opacity-100 hover:bg-black/[0.06] dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
+            aria-label="Thu gọn thông báo"
+            aria-expanded={true}
+            title="Thu gọn / Collapse"
+          >
+            <ChevronUp className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

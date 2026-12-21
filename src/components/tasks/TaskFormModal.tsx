@@ -318,7 +318,16 @@ function TaskFormInner({
   };
 
   return (
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            void handleSubmit(onSubmit)();
+          }
+        }}
+        className="space-y-4"
+      >
         {submitError && (
           <div
             role="alert"
@@ -334,6 +343,7 @@ function TaskFormInner({
             <Label htmlFor="task-title">{t("Tiêu đề công việc *", "Task Title *")}</Label>
             <Input
               id="task-title"
+              autoFocus
               placeholder={t("Ví dụ: Rà soát ngân sách tháng 12", "e.g. Ship v1.0 pricing page")}
               {...register("title")}
             />
@@ -656,13 +666,18 @@ function TaskFormInner({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-slate-900/[0.07] pt-4 dark:border-white/[0.08]">
-          <Button variant="outline" onClick={onClose}>
-            {t("Hủy", "Cancel")}
-          </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {task ? t("Lưu thay đổi", "Save Changes") : t("Tạo công việc", "Create Task")}
-          </Button>
+        <div className="flex items-center justify-between gap-2 border-t border-slate-900/[0.07] pt-4 dark:border-white/[0.08]">
+          <span className="hidden sm:inline text-[11px] text-slate-400">
+            {t("Nhấn ⌘↵ / Ctrl+Enter để lưu ngay", "Press ⌘↵ / Ctrl+Enter to submit")}
+          </span>
+          <div className="flex items-center gap-2 ml-auto">
+            <Button variant="outline" onClick={onClose}>
+              {t("Hủy", "Cancel")}
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {task ? t("Lưu thay đổi", "Save Changes") : t("Tạo công việc", "Create Task")}
+            </Button>
+          </div>
         </div>
       </form>
   );

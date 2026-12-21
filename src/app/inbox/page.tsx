@@ -12,6 +12,7 @@ import {
   Link2,
   Plus,
   Sparkles,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import type {
@@ -167,6 +168,33 @@ export default function InboxPage() {
     }
   };
 
+  const handleQuickConvert = async (item: InboxItem) => {
+    try {
+      const dupes = await InboxRepository.findPotentialDuplicates(item);
+      if (dupes.length > 0) {
+        await openProcessModal(item);
+        toast.warning(
+          t(
+            `Phát hiện ${dupes.length} công việc tương tự — vui lòng rà soát trước khi chuyển (FR-006).`,
+            `Found ${dupes.length} similar task(s) — please review before converting (FR-006).`,
+          ),
+        );
+        return;
+      }
+      const task = await InboxRepository.convertToTask(item.id, {
+        module: profile?.preferences.default_task_module ?? "COMMAND",
+        priority: profile?.preferences.default_task_priority ?? "P2",
+        due_at: null,
+        allowDuplicate: false,
+      });
+      toast.success(
+        t(`Đã chuyển nhanh thành công việc ${task.display_id}.`, `Quick-converted to task ${task.display_id}.`),
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("Không thể chuyển đổi.", "Could not convert item."));
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -199,7 +227,16 @@ export default function InboxPage() {
           <CardTitle className="text-sm">{t("Thu thập nhanh vào Inbox", "Quick Capture to Inbox")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleCapture} className="space-y-3">
+          <form
+            onSubmit={handleCapture}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                e.currentTarget.requestSubmit();
+              }
+            }}
+            className="space-y-3"
+          >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <Label htmlFor="inbox-title">{t("Tiêu đề / Đầu mục *", "Title / Item *")}</Label>
@@ -358,21 +395,43 @@ export default function InboxPage() {
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     {(item.status === "UNPROCESSED" ||
                       item.status === "NEEDS_CLARIFICATION") && (
-                      <Button
-                        size="sm"
-                        onClick={() => void openProcessModal(item)}
-                      >
-                        <ArrowRightCircle className="h-3.5 w-3.5" />
-                        {t("Xử lý / Chuyển việc", "Triage / Convert")}
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void handleQuickConvert(item)}
+                          title={t("Chuyển thành công việc 1 chạm (tự kiểm tra trùng trước)", "1-click convert to Task (checks duplicates first)")}
+                        >
+                          <Zap className="h-3.5 w-3.5 text-[#007AFF]" />
+                          {t("Chuyển nhanh", "Quick Task")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => void openProcessModal(item)}
+                        >
+                          <ArrowRightCircle className="h-3.5 w-3.5" />
+                          {t("Xử lý / Chuyển việc", "Triage / Convert")}
+                        </Button>
+                      </>
                     )}
                     {item.status !== "DUPLICATE" && item.status !== "ARCHIVED" && (
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={async () => {
+                          const restoreStatus =
+                            item.status === "NEEDS_CLARIFICATION" ? "NEEDS_CLARIFICATION" : "UNPROCESSED";
                           await InboxRepository.updateStatus(item.id, "DUPLICATE");
-                          toast.success(t("Đã đánh dấu trùng lặp.", "Marked as duplicate."));
+                          toast.success(t("Đã đánh dấu trùng lặp.", "Marked as duplicate."), {
+                            action: {
+                              label: t("Hoàn tác", "Undo"),
+                              onClick: () => {
+                                void InboxRepository.updateStatus(item.id, restoreStatus).then(() =>
+                                  toast.success(t("Đã hoàn tác mục Inbox.", "Restored inbox item.")),
+                                );
+                              },
+                            },
+                          });
                         }}
                       >
                         <CopyX className="h-3.5 w-3.5" />
@@ -384,8 +443,19 @@ export default function InboxPage() {
                         size="sm"
                         variant="ghost"
                         onClick={async () => {
+                          const restoreStatus =
+                            item.status === "NEEDS_CLARIFICATION" ? "NEEDS_CLARIFICATION" : "UNPROCESSED";
                           await InboxRepository.updateStatus(item.id, "ARCHIVED");
-                          toast.success(t("Đã lưu trữ mục Inbox.", "Archived inbox item."));
+                          toast.success(t("Đã lưu trữ mục Inbox.", "Archived inbox item."), {
+                            action: {
+                              label: t("Hoàn tác", "Undo"),
+                              onClick: () => {
+                                void InboxRepository.updateStatus(item.id, restoreStatus).then(() =>
+                                  toast.success(t("Đã khôi phục mục Inbox.", "Restored inbox item.")),
+                                );
+                              },
+                            },
+                          });
                         }}
                       >
                         <Archive className="h-3.5 w-3.5" />

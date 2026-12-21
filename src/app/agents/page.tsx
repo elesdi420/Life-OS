@@ -128,6 +128,7 @@ export default function AgentsPage() {
 
       <AlertBanner
         tone="info"
+        collapsibleKey="agents-honest"
         title={t("Chế độ kết nối trung thực (BR-015 / AC-032)", "Honest Connectivity Policy (BR-015 / AC-032)")}
       >
         {locale === "en" ? (

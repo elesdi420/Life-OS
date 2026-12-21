@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.5.0] — 2026-12-21
+### Improved — Operate-Mode Productivity UX Refinement (`/impeccable`)
+- **Keyboard-First Command Palette (`⌘K` / `/`):** Rebuilt `CommandPalette` with full `↑`/`↓`/`Home`/`End`/`Enter` selection, instant Inbox/Task capture on freeform text, 9 productivity Quick Actions (New Task, Quick Inbox, Record Transaction, Import CSV, Smart AI Bridge, Sidebar Rail Toggle, Theme, Language, Shortcuts), and direct in-place `JiraIssueDrawer` inspection without navigating away.
+- **Global Productivity Shortcuts & Chord Engine (`AppShell`, `ShortcutsModal`, `QuickInboxModal`):** Added `G + key` chord navigation across 13 screens (`D/F/I/T/M/K/C/W/P/A/V/R/S`) with live chord indicator pill, `I` instant Quick Inbox modal, `[` collapsible desktop icon rail, `?` bilingual Keyboard Shortcuts cheatsheet, and `⌘/Ctrl + Enter` fast submit in `TaskFormModal`, `JiraIssueDrawer`, and Inbox capture.
+- **Shell Performance & Chrome Distillation:** Extracted isolated `<LiveClock />` to stop 1-second full-shell re-renders; added `useLocalStorageValue` (`useSyncExternalStore`) for zero-flicker persisted preferences; added collapsible 1-line `AlertBanner` mode across Finance, Matrix, Approvals, AI Operations, Data, and Activity; added macOS Tahoe **Mobile Bottom Dock** (partial `BL-012`) and mobile-first above-the-fold onboarding CTAs.
+- **Zero-Friction Core Views:** Added Command Center inline Quick Capture bar (`Inbox | Task`), clickable deep-link KPI cards (`/tasks?quick=OVERDUE`, `/tasks?quick=DUE_TODAY`, `/tasks?status=DONE`), and 1-click Focus `"Start"` buttons; added Tasks table **Compact / Comfortable** density toggle, sticky header, single-line `IssueKeyBadge`/`Badge` typography, and **1-click Undo toasts** on Task archive, Bulk archive, Focus removal, Inbox archive/duplicate, and Finance transaction cancel; added `/finance?action=tx|csv` deep-links and crisp non-clipping ledger table layout.
+
 ## [4.4.0] — 2026-12-21
 ### Added — Zero-Backend Power Workflows (`BL-007`, `BL-009`)
 - **Smart CSV Statement Importer (`/finance`, `BL-007`):** Added RFC-4180 CSV/TSV parser (`src/domain/rules/csvStatementRules.ts`), `FinanceRepository.importTransactionsBatch`, and `CsvStatementImporterModal` supporting Wise, Payoneer, Stripe/Polar, and Vietnamese bank statements (both signed `Amount` and split `Debit`/`Credit` columns), auto column mapping, currency-scoped minor-unit parsing, duplicate detection (`BR-010`, `BR-023`), 1-click sample template, and atomic import with `FINANCE_CSV_IMPORT` audit logging.

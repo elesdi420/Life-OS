@@ -399,7 +399,11 @@ export default function MatrixPage() {
         </div>
       </div>
 
-      <AlertBanner tone="info">
+      <AlertBanner
+        tone="info"
+        collapsibleKey="matrix-rules"
+        compactLabel={t("Quy tắc Ma trận Eisenhower (BR-013)", "Eisenhower Matrix Rules (BR-013)")}
+      >
         {locale === "en" ? (
           <>
             Showing <strong>{filteredTasks.length}</strong> tasks synced live with the Master Task Registry. Moving to <strong>Q3</strong> does not auto-delegate to AI; moving to <strong>Q4</strong> does not auto-delete records.
