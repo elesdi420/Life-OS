@@ -329,6 +329,7 @@ test.describe("LifeOS Command v4.3 — Commercial SaaS & Core MVP E2E Flows", ()
     const spotlightInput = spotlightDialog.getByRole("combobox");
     await expect(spotlightInput).toBeVisible();
     await spotlightInput.fill("Kiểm tra năng suất bàn phím v4.5");
+    await expect(spotlightDialog.getByText("Công việc khớp (mở chi tiết ngay)")).toBeVisible();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
@@ -351,5 +352,56 @@ test.describe("LifeOS Command v4.3 — Commercial SaaS & Core MVP E2E Flows", ()
     await expect(mobileDock).toBeVisible();
     await mobileDock.getByRole("link", { name: "Tài chính" }).click();
     await expect(page).toHaveURL(/\/finance/);
+  });
+
+  test("PWA Offline-First (BL-012): Manifest, Icons, Service Worker registration, Install Guide Modal & Offline Navigation", async ({
+    page,
+    context,
+  }) => {
+    // 1. Verify manifest.json, icons & sw.js headers
+    const manifestRes = await page.request.get("/manifest.json");
+    expect(manifestRes.status()).toBe(200);
+    const manifest = await manifestRes.json();
+    expect(manifest.short_name).toBe("LifeOS");
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
+
+    const icon192 = await page.request.get("/icons/icon-192.png");
+    expect(icon192.status()).toBe(200);
+    const appleIcon = await page.request.get("/icons/apple-touch-icon.png");
+    expect(appleIcon.status()).toBe(200);
+
+    const swRes = await page.request.get("/sw.js");
+    expect(swRes.status()).toBe(200);
+    expect(swRes.headers()["cache-control"]).toContain("no-cache");
+
+    // 2. Open dashboard, initialize DEMO, wait for Service Worker to become active
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Dùng thử với dữ liệu DEMO" }).click();
+    await expect(
+      page.getByRole("dialog", { name: /Chào mừng đến với LifeOS Command/ }),
+    ).toBeHidden();
+
+    const swControlled = await page.evaluate(async () => {
+      if (!("serviceWorker" in navigator)) return false;
+      const reg = await navigator.serviceWorker.ready;
+      return Boolean(reg.active);
+    });
+    expect(swControlled).toBe(true);
+
+    // 3. Open Install Mac / iPhone modal from sidebar footer
+    await page.getByRole("button", { name: /Cài App Mac \/ iPhone/ }).click();
+    await expect(page.getByRole("dialog", { name: /Cài đặt App cho macOS & iPhone/ })).toBeVisible();
+    await expect(page.getByText("macOS (MacBook / iMac)")).toBeVisible();
+    await expect(page.getByText("iOS (iPhone / iPad)")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // 4. Go completely offline -> reload /dashboard -> still renders from Service Worker cache + shows Offline badge!
+    await page.reload({ waitUntil: "networkidle" });
+    await context.setOffline(true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: /Trung tâm Điều hành/ })).toBeVisible();
+    await expect(page.getByText("Offline", { exact: true })).toBeVisible();
+    await context.setOffline(false);
   });
 });

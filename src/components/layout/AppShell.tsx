@@ -40,6 +40,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Keyboard,
+  Download,
+  WifiOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { PersonaKey, Task } from "@/domain/entities/types";
@@ -51,10 +53,12 @@ import {
   useWorkspaceBootstrap,
 } from "@/hooks/usePersonalOS";
 import { useLocalStorageValue } from "@/hooks/useLocalStorageState";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { ShortcutsModal } from "@/components/layout/ShortcutsModal";
 import { QuickInboxModal } from "@/components/layout/QuickInboxModal";
+import { PwaInstallModal } from "@/components/layout/PwaInstallModal";
 import { TaskFormModal } from "@/components/tasks/TaskFormModal";
 import { JiraIssueDrawer } from "@/components/tasks/JiraIssueDrawer";
 import { SettingsRepository, WorkspaceRepository } from "@/lib/repositories";
@@ -145,7 +149,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [globalEditTask, setGlobalEditTask] = useState<Task | null>(null);
   const [quickInboxOpen, setQuickInboxOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
   const [spotlightTaskId, setSpotlightTaskId] = useState<string | null>(null);
+  const pwa = usePwaInstall();
   const [chordPending, setChordPending] = useState(false);
   const chordTimerRef = useRef<number | null>(null);
   const [busyWorkspace, setBusyWorkspace] = useState(false);
@@ -191,7 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      if (showOnboarding || paletteOpen || globalCreateOpen || quickInboxOpen || shortcutsOpen) {
+      if (showOnboarding || paletteOpen || globalCreateOpen || quickInboxOpen || shortcutsOpen || installModalOpen) {
         return;
       }
 
@@ -257,6 +263,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     globalCreateOpen,
     quickInboxOpen,
     shortcutsOpen,
+    installModalOpen,
     chordPending,
     clearChord,
     toggleSidebarCollapsed,
@@ -568,6 +575,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Pro Cloud →
               </Link>
             </p>
+            {!pwa.isStandalone && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setInstallModalOpen(true);
+                }}
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#007AFF]/25 bg-[#007AFF]/[0.08] px-2.5 py-1.5 text-[11px] font-semibold text-[#007AFF] hover:bg-[#007AFF]/15 dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/15 dark:text-[#66B2FF] transition-colors cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span>{tr(locale, "Cài App Mac / iPhone ($0)", "Install Mac / iOS App")}</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -696,6 +716,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {!pwa.isOnline && (
+                <Badge
+                  className="bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-800"
+                  title={tr(locale, "Đang chạy ngoại tuyến — dữ liệu lưu an toàn cục bộ", "Offline mode — local data remains fully functional")}
+                >
+                  <WifiOff className="h-3 w-3" />
+                  <span className="hidden sm:inline">Offline</span>
+                </Badge>
+              )}
+
               <LiveClock
                 timezone={timezone}
                 timeFormat={timeFormat}
@@ -851,6 +881,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onInspectTask={(taskId) => setSpotlightTaskId(taskId)}
         onToggleSidebar={toggleSidebarCollapsed}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenInstallPwa={() => setInstallModalOpen(true)}
+      />
+
+      <PwaInstallModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        locale={locale}
+        isOnline={pwa.isOnline}
+        isStandalone={pwa.isStandalone}
+        swReady={pwa.swReady}
+        platform={pwa.platform}
+        canPromptInstall={pwa.canPromptInstall}
+        onPromptInstall={pwa.promptInstall}
       />
 
       <QuickInboxModal

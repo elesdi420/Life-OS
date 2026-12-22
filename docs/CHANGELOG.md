@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.5.1] — 2026-12-22
+### Added — Complete Offline-First PWA for macOS & iOS (`BL-012` — $0 Install)
+- **macOS Tahoe App Icon Suite (`public/icons/`):** Generated crisp `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, and solid full-bleed `apple-touch-icon.png` (`180×180`) for macOS Dock & iOS Home Screen.
+- **Enhanced Web App Manifest & Apple Viewport (`public/manifest.json`, `src/app/layout.tsx`):** Added `display_override`, macOS/iOS app shortcuts (`Daily Focus`, `Universal Inbox`, `Tasks`, `Finance`), `viewportFit: "cover"`, Light/Dark `themeColor`, and `appleWebApp` standalone metadata.
+- **Offline Service Worker (`public/sw.js`, `next.config.ts`, `src/hooks/usePwaInstall.ts`):** Pre-caches core application routes and assets on install, serves Network-First with seamless offline cache fallback for navigations and Cache-First with background refresh for static assets, and configures `Cache-Control: no-cache` headers for `/sw.js`.
+- **Zero-Cost Mac & iPhone Install Guide (`PwaInstallModal.tsx`, `AppShell.tsx`, `CommandPalette.tsx`, `/settings`):** Added 1-click Chromium `beforeinstallprompt` installer, tailored macOS Safari (*Add to Dock*) & iOS Safari (*Add to Home Screen*) instructions, `navigator.storage.persist()` local-storage protection button, live Offline badge in the toolbar when disconnected, and Spotlight quick action.
+
 ## [4.5.0] — 2026-12-21
 ### Improved — Operate-Mode Productivity UX Refinement (`/impeccable`)
 - **Keyboard-First Command Palette (`⌘K` / `/`):** Rebuilt `CommandPalette` with full `↑`/`↓`/`Home`/`End`/`Enter` selection, instant Inbox/Task capture on freeform text, 9 productivity Quick Actions (New Task, Quick Inbox, Record Transaction, Import CSV, Smart AI Bridge, Sidebar Rail Toggle, Theme, Language, Shortcuts), and direct in-place `JiraIssueDrawer` inspection without navigating away.

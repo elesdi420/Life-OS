@@ -52,7 +52,7 @@
   * `/projects`: thêm nút tạo Goal trực tiếp gắn `project_id` và liên kết mở Kanban lọc sẵn theo project.
   * `/focus`: cho phép chọn ngày (Hôm nay / Ngày mai).
   * `/reviews`: thêm chế độ Quick Review (ẩn ô Health nếu không dùng) + nút Export Markdown.
-* **`BL-012` [~ PARTIAL v4.5.0] — PWA Icons + Service Worker + Mobile Bottom Dock:** Đã hoàn thành **macOS Tahoe Mobile Bottom Dock** (`v4.5.0`) + Mobile-first Onboarding; còn lại icon `192x192` / `512x512` trong `public/` và Service Worker cache shell offline.
+* **`BL-012` [x DONE v4.5.1] — PWA Icons + Service Worker + Mobile Bottom Dock:** Đã hoàn thiện trọn bộ PWA Offline-First $0 cho macOS & iOS: bộ icon macOS Tahoe (`180/192/512/maskable/svg`), `manifest.json` kèm App Shortcuts, `viewport-fit=cover` & `appleWebApp`, Service Worker cache offline (`public/sw.js`), hướng dẫn cài đặt Mac/iPhone (`PwaInstallModal`), nút bảo vệ dữ liệu `navigator.storage.persist()`, chỉ báo Offline và **macOS Tahoe Mobile Bottom Dock**.
 
 ### P2 — Chặng 2 Thương Mại Hóa Thực Tế (Cloud Sync + Paywall + Real AI Integration)
 * **`BL-013` — Supabase Auth (Google OAuth + Magic Link) & Triển khai `0001_initial_schema.sql` (19 bảng + RLS).**

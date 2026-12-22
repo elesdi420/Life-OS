@@ -1,10 +1,71 @@
 {
-  "name": "Personal OS v4.0 — Personal Command Center",
-  "short_name": "Personal OS",
-  "description": "Hệ điều hành cá nhân Local-First quản lý công việc, tài chính, học tập, sức khỏe và phê duyệt.",
+  "id": "/dashboard",
+  "name": "LifeOS Command — Personal & Founder Command Center",
+  "short_name": "LifeOS",
+  "description": "Local-First Personal & Founder Command Center: Tasks, Eisenhower Matrix, Kanban, Multi-Currency Finance, Approvals, and Smart AI Bridge.",
   "start_url": "/dashboard",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0b1120",
-  "theme_color": "#4f46e5",
-  "lang": "vi"
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#eef2f9",
+  "theme_color": "#007aff",
+  "lang": "vi",
+  "categories": ["productivity", "finance", "business"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Daily Focus (Top 3)",
+      "short_name": "Focus",
+      "description": "Open your Top 3 Daily Priorities",
+      "url": "/focus",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Universal Inbox",
+      "short_name": "Inbox",
+      "description": "Quickly capture notes, ideas, and AI handoffs",
+      "url": "/inbox",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Master Task Registry",
+      "short_name": "Tasks",
+      "description": "Manage all tasks, filters, and Jira issue inspector",
+      "url": "/tasks",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Finance Tracker",
+      "short_name": "Finance",
+      "description": "Track multi-currency cash flow, budgets, and CSV statements",
+      "url": "/finance",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
 }

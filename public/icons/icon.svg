@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="tahoe-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A84FF" />
+      <stop offset="52%" stop-color="#0066E6" />
+      <stop offset="100%" stop-color="#5856D6" />
+    </linearGradient>
+    <radialGradient id="tahoe-glow" cx="28%" cy="18%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="glass-ring" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.6" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.12" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="114" fill="url(#tahoe-bg)" />
+  <rect x="0" y="0" width="512" height="512" rx="114" fill="url(#tahoe-glow)" />
+  <rect x="14" y="14" width="484" height="484" rx="102" fill="none" stroke="url(#glass-ring)" stroke-width="4" />
+  <g fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, system-ui, sans-serif" font-weight="800" text-anchor="middle">
+    <text x="256" y="302" font-size="214" letter-spacing="-10">OS</text>
+  </g>
+  <rect x="174" y="366" width="164" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.88" />
+</svg>

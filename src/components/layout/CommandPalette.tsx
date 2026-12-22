@@ -31,6 +31,7 @@ import {
   CornerDownLeft,
   ArrowUp,
   ArrowDown,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTasks, useUserProfile } from "@/hooks/usePersonalOS";
@@ -57,11 +58,13 @@ interface CommandPaletteProps {
   onInspectTask?: (taskId: string) => void;
   onToggleSidebar?: () => void;
   onOpenShortcuts?: () => void;
+  onOpenInstallPwa?: () => void;
 }
 
 export function CommandPalette(props: CommandPaletteProps) {
+  const tasks = useTasks();
   if (!props.open) return null;
-  return <CommandPaletteDialog {...props} />;
+  return <CommandPaletteDialog {...props} tasks={tasks} />;
 }
 
 function CommandPaletteDialog({
@@ -71,9 +74,10 @@ function CommandPaletteDialog({
   onInspectTask,
   onToggleSidebar,
   onOpenShortcuts,
-}: CommandPaletteProps) {
+  onOpenInstallPwa,
+  tasks,
+}: CommandPaletteProps & { tasks: ReturnType<typeof useTasks> }) {
   const router = useRouter();
-  const tasks = useTasks();
   const profile = useUserProfile();
   const { resolvedTheme, setTheme } = useTheme();
   const locale = useMemo(() => resolveAppLocale(profile?.locale), [profile?.locale]);
@@ -253,6 +257,18 @@ function CommandPaletteDialog({
           onOpenShortcuts?.();
         },
       },
+      {
+        id: "action-install-pwa",
+        section: "actions",
+        label: tr(locale, "Cài đặt App cho macOS & iPhone (PWA — $0)", "Install App on macOS & iPhone (PWA — Free)"),
+        subtitle: tr(locale, "Chạy độc lập trên Dock / Màn hình chính & hỗ trợ Offline", "Standalone Dock / Home Screen app with offline shell"),
+        icon: Download,
+        keywords: "install pwa app mac macos ios iphone dock offline cai dat",
+        onSelect: () => {
+          onClose();
+          onOpenInstallPwa?.();
+        },
+      },
     ];
 
     for (const action of quickActions) {
@@ -348,6 +364,7 @@ function CommandPaletteDialog({
     onInspectTask,
     onToggleSidebar,
     onOpenShortcuts,
+    onOpenInstallPwa,
     router,
   ]);
 

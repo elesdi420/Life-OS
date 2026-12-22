@@ -1,14 +1,43 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Toaster } from "sonner";
 import "./globals.css";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { AppShell } from "@/components/layout/AppShell";
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#eef2f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#070b14" },
+  ],
+};
+
 export const metadata: Metadata = {
-  title: "Personal OS v4.0 — Trung tâm điều hành cá nhân",
+  title: "LifeOS Command — Personal & Founder Command Center",
   description:
-    "Hệ điều hành cá nhân Local-First quản lý công việc, Ma trận Eisenhower, Kanban, Lịch, Tài chính, Kho tri thức, Phê duyệt và Review tuần.",
+    "Local-First Personal & Founder Command Center: Tasks, Eisenhower Matrix, Kanban, Multi-Currency Finance, Approvals, Weekly Review & Smart AI Bridge.",
+  applicationName: "LifeOS Command",
   manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    title: "LifeOS",
+    statusBarStyle: "default",
+  },
+  formatDetection: {
+    telephone: false,
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
 };
 
 export default function RootLayout({

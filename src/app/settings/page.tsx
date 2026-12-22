@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CloudOff, Database, Lock, Plug, RotateCcw, Save } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CloudOff, Database, Download, Lock, Plug, RotateCcw, Save, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import type {
   TaskModule,
@@ -14,7 +14,9 @@ import { getModuleLabel, MODULE_META, PRIORITY_META } from "@/domain/rules/taskR
 import { resolveAppLocale, tr } from "@/lib/i18n";
 import { SettingsRepository, WorkspaceRepository } from "@/lib/repositories";
 import { useUserProfile } from "@/hooks/usePersonalOS";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { useTheme } from "@/components/layout/ThemeProvider";
+import { PwaInstallModal } from "@/components/layout/PwaInstallModal";
 import {
   AlertBanner,
   Badge,
@@ -386,6 +388,8 @@ export default function SettingsPage() {
   const t = (vi: string, en: string) => tr(locale, vi, en);
   const [resetOpen, setResetOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
+  const [pwaModalOpen, setPwaModalOpen] = useState(false);
+  const pwa = usePwaInstall();
 
   const handleResetAll = async () => {
     if (confirmText.trim().toUpperCase() !== "RESET") {
@@ -530,6 +534,47 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      {/* Offline PWA Install Card (BL-012) */}
+      <Card id="pwa">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Smartphone className="h-4 w-4 text-[#007AFF]" />
+            {t("Cài đặt App macOS & iPhone (PWA Offline — $0)", "Install macOS & iPhone App (Offline PWA — Free)")}
+          </CardTitle>
+          <CardDescription>
+            {t(
+              "Đưa LifeOS Command lên Dock macOS và Màn hình chính iPhone để chạy cửa sổ độc lập & làm việc Offline 100% không tốn phí App Store.",
+              "Add LifeOS Command to macOS Dock and iPhone Home Screen for a standalone window and 100% offline local-first workspace.",
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge
+              className={
+                pwa.swReady
+                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              }
+            >
+              <CheckCircle2 className="h-3 w-3" />
+              {pwa.swReady
+                ? t("Offline Service Worker: Sẵn sàng", "Offline Service Worker: Ready")
+                : t("Đang kích hoạt Service Worker...", "Activating Service Worker...")}
+            </Badge>
+            <span className="text-slate-500">
+              {pwa.isStandalone
+                ? t("Thiết bị này đang mở dạng ứng dụng độc lập.", "Running in installed standalone mode.")
+                : t("Safari macOS: Tệp → Thêm vào Dock • iPhone: Chia sẻ → Thêm vào MH chính.", "macOS Safari: File → Add to Dock • iPhone: Share → Add to Home Screen.")}
+            </span>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => setPwaModalOpen(true)}>
+            <Download className="h-3.5 w-3.5 text-[#007AFF]" />
+            {t("Mở hướng dẫn cài App", "Open Install Guide")}
+          </Button>
+        </CardContent>
+      </Card>
+
       {/* Danger Zone */}
       <Card className="border-red-200 dark:border-red-900/70">
         <CardHeader>
@@ -551,6 +596,18 @@ export default function SettingsPage() {
           </Button>
         </CardContent>
       </Card>
+
+      <PwaInstallModal
+        open={pwaModalOpen}
+        onClose={() => setPwaModalOpen(false)}
+        locale={locale}
+        isOnline={pwa.isOnline}
+        isStandalone={pwa.isStandalone}
+        swReady={pwa.swReady}
+        platform={pwa.platform}
+        canPromptInstall={pwa.canPromptInstall}
+        onPromptInstall={pwa.promptInstall}
+      />
 
       <Modal
         open={resetOpen}
